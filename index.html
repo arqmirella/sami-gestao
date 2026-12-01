@@ -472,7 +472,6 @@
             <p class="pd-grupo-rot">Financeiro</p>
             <div class="pd-grupo-chips">
               <button type="button" class="pd-tab" data-tab="orcamentos" onclick="trocarAbaProjeto('orcamentos')">Orçamentos</button>
-              <button type="button" class="pd-tab" data-tab="contrato" onclick="trocarAbaProjeto('contrato')">Contrato</button>
             </div>
           </div>
           <div class="pd-grupo">
@@ -663,6 +662,7 @@
           </div>
         </form>
         <div id="listaAnexos"></div>
+        <div id="blocoContratos" style="margin-top:32px;max-width:640px;"></div>
       </div>
 
       <!-- Sub-aba: Orçamentos do projeto -->
@@ -684,50 +684,6 @@
           </div>
         </form>
         <div id="listaOrcamentosProjeto"></div>
-      </div>
-
-      <!-- Sub-aba: Contrato -->
-      <div id="pdtab-contrato" class="pd-tabcontent hidden">
-        <p class="muted" style="max-width:620px;">Preenche os dados desse contrato — o texto jurídico (cláusulas fixas) já vem pronto igual ao modelo padrão. A forma de pagamento (Cláusula 4) é puxada automaticamente das parcelas já lançadas em Financeiro pra esse projeto.</p>
-        <form id="formContrato" class="form-box" style="max-width:620px;" onsubmit="salvarEImprimirContrato(event)">
-          <input id="ctNumero" placeholder="Número do contrato (ex: 94)" style="max-width:220px;" />
-          <p class="label">Contratante</p>
-          <input id="ctNome" required placeholder="Nome completo do cliente" />
-          <div style="display:flex;gap:8px;">
-            <input id="ctCpf" placeholder="CPF" style="flex:1;" />
-            <input id="ctRg" placeholder="RG" style="flex:1;" />
-          </div>
-
-          <p class="label" style="margin-top:14px;">Cláusula 1ª — Do objeto</p>
-          <textarea id="ctDescricaoObjeto" rows="2" placeholder="Ex: elaboração de projeto de reforma e de interiores, para uma casa com cerca de 130m² em um terreno de 300m², situado em..." style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
-
-          <p class="label" style="margin-top:14px;">Cláusula 2ª — Escopo do serviço</p>
-          <textarea id="ctEscopo" rows="8" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;"></textarea>
-
-          <p class="label" style="margin-top:14px;">Cláusula 3ª — Honorários</p>
-          <div style="display:flex;gap:8px;">
-            <input id="ctValorHonorarios" required placeholder="Valor total (ex: 9.920,00)" style="flex:1;" />
-            <input id="ctValorRRT" placeholder="Valor do RRT (ex: 675,00)" style="flex:1;" />
-          </div>
-
-          <p class="label" style="margin-top:14px;">Cláusula 8ª — Prazos (dias úteis)</p>
-          <div style="display:flex;gap:8px;">
-            <input id="ctPrazoEP" type="number" value="14" placeholder="Estudo Preliminar" style="flex:1;" title="Estudo Preliminar" />
-            <input id="ctPrazoAP" type="number" value="25" placeholder="Anteprojeto" style="flex:1;" title="Anteprojeto" />
-            <input id="ctPrazoPE" type="number" value="30" placeholder="Executivo" style="flex:1;" title="Projeto Executivo" />
-          </div>
-
-          <p class="label" style="margin-top:14px;">Assinatura</p>
-          <div style="display:flex;gap:8px;">
-            <input id="ctCidadeForo" value="Jundiaí" placeholder="Cidade do foro" style="flex:1;" />
-            <input id="ctDataContrato" type="date" style="flex:1;" />
-          </div>
-
-          <div class="form-actions" style="margin-top:16px;">
-            <button type="submit" class="btn">Gerar contrato (PDF)</button>
-          </div>
-        </form>
-        <div id="listaContratos" style="margin-top:20px;"></div>
       </div>
 
       <!-- Sub-aba: Visitas -->
@@ -1533,14 +1489,52 @@
         </div>
 
         <div class="card" style="margin-bottom:18px;">
-          <p class="label" style="margin-bottom:10px;">Escritório</p>
+          <p class="label" style="margin-bottom:4px;">Dados do escritório</p>
+          <p class="muted" style="font-size:12px;margin:0 0 14px;">Aparecem no cabeçalho e no rodapé de todos os documentos gerados (recibo, termos, atas, relatórios). Preencha uma vez; se algo mudar, muda em todos.</p>
+
+          <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:14px;">
+            <div id="cfLogoPreview" style="width:150px;height:64px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;"></div>
+            <div>
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Logo</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <label class="btn-ghost" style="cursor:pointer;margin:0;">Trocar logo<input id="cfLogoArquivo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none;" onchange="enviarLogoEscritorio(this)" /></label>
+                <button type="button" class="btn-ghost" onclick="removerLogoEscritorio()">Usar logo padrão</button>
+              </div>
+              <p class="muted" style="font-size:11.5px;margin:6px 0 0;">Fundo transparente (PNG) fica melhor. A troca vale depois de clicar em Salvar.</p>
+            </div>
+          </div>
+
           <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Nome (aparece nos documentos)</label>
           <input id="cfNomeEscritorio" style="width:100%;margin-bottom:10px;" />
-          <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
             <div style="flex:1;min-width:150px;">
-              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Cidade (foro dos contratos)</label>
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">CNPJ</label>
+              <input id="cfCnpj" placeholder="00.000.000/0001-00" style="width:100%;" />
+            </div>
+            <div style="flex:1;min-width:150px;">
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Cidade (documentos)</label>
               <input id="cfCidade" style="width:100%;" />
             </div>
+          </div>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Endereço</label>
+          <input id="cfEndereco" placeholder="Rua, número, bairro, cidade/UF" style="width:100%;margin-bottom:10px;" />
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+            <div style="flex:1;min-width:150px;">
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Telefone / WhatsApp</label>
+              <input id="cfTelefone" style="width:100%;" />
+            </div>
+            <div style="flex:1;min-width:150px;">
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">E-mail</label>
+              <input id="cfEmail" type="email" style="width:100%;" />
+            </div>
+            <div style="flex:1;min-width:150px;">
+              <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Site / Instagram</label>
+              <input id="cfSite" style="width:100%;" />
+            </div>
+          </div>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Quem assina pelo escritório (uma pessoa por linha)</label>
+          <textarea id="cfResponsaveis" rows="2" placeholder="Mirella Sacha Matilde&#10;Sabrina Coelho Alves de Andrade" style="width:100%;margin-bottom:10px;"></textarea>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;">
             <div style="flex:1;min-width:150px;">
               <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Valor da hora técnica</label>
               <input id="cfValorHora" placeholder="150,00" style="width:100%;" />

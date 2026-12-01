@@ -88,21 +88,88 @@ function dataLocalISO(data){
   return `${d.getFullYear()}-${mes}-${dia}`;
 }
 
-/* Cabeçalho e rodapé padrão de todo documento gerado pra impressão/PDF */
-function cabecalhoDocumentoHTML(){
-  const logoUrl = new URL('logo-sami.png', window.location.href).href;
-  return `<div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #C1602E;padding-bottom:14px;margin-bottom:26px;">
-    <img src="${logoUrl}" style="width:46px;height:46px;object-fit:contain;" />
-    <div>
-      <p style="margin:0;font-family:Georgia,serif;font-size:16px;font-weight:700;letter-spacing:.02em;">${configSistema?.nome_escritorio || 'SAMI Arquitetura'}</p>
-      <p style="margin:0;font-size:10.5px;color:#5C554C;letter-spacing:.04em;text-transform:uppercase;">Arquitetura & Interiores</p>
-    </div>
-  </div>`;
+/* ================= DOCUMENTOS PADRONIZADOS =================
+   Todo documento gerado (recibo, termos, atas, relatórios...) sai na mesma folha:
+   logo e dados do escritório no topo, título em terracota, rodapé com nome do documento.
+   Os dados vêm de Configurações > Dados do escritório (tabela config_sistema). */
+function dataExtensoDocumento(d){
+  const x = d || new Date();
+  return `${String(x.getDate()).padStart(2,'0')} de ${MESES[x.getMonth()].toLowerCase()} de ${x.getFullYear()}`;
 }
-function rodapeDocumentoHTML(){
-  return `<div style="margin-top:44px;padding-top:14px;border-top:1px solid #E3DACD;text-align:center;font-size:10.5px;color:#9C948A;">
-    SAMI Arquitetura — Documento gerado em ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}
-  </div>`;
+function cidadeDocumento(){
+  return (configSistema && configSistema.cidade_padrao) || 'Jundiaí';
+}
+
+const CSS_DOCUMENTO = `
+@page{size:A4;margin:16mm 18mm 24mm;}
+*{box-sizing:border-box;}
+body{margin:0;background:#fff;color:#2d2823;font-family:Inter,Arial,sans-serif;font-size:13.5px;line-height:1.6;}
+.folha{max-width:780px;margin:0 auto;padding:34px 44px 40px;}
+.timbre{width:100%;border-collapse:collapse;border-bottom:1.5px solid #211C18;}
+.timbre td{padding:0 0 10px;vertical-align:bottom;}
+.timbre img{height:46px;max-width:200px;object-fit:contain;display:block;}
+.timbre .dados{text-align:right;font-family:'IBM Plex Mono',Consolas,monospace;font-size:10px;line-height:1.55;color:#5C554C;}
+h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;color:#C1602E;margin:26px 0 6px;line-height:1.2;}
+h2{font-family:'IBM Plex Mono',Consolas,monospace;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#211C18;margin:24px 0 6px;}
+p{margin:0 0 9px;}
+table{width:100%;border-collapse:collapse;}
+td{padding:5px 0;vertical-align:top;border-bottom:.5px solid #E3DACD;}
+.assinatura{margin:70px auto 0;width:62%;border-top:.8px solid #211C18;padding-top:6px;text-align:center;font-size:12px;line-height:1.45;color:#5C554C;}
+.rodape{width:100%;margin-top:44px;border-collapse:collapse;border-top:.8px solid #E3DACD;}
+.rodape td{border:none;padding:7px 0 0;font-family:'IBM Plex Mono',Consolas,monospace;font-size:9px;color:#8a8176;}
+.rodape td:first-child{width:72%;}
+.rodape td:last-child{text-align:right;white-space:nowrap;}
+a{color:#9C4A22;}
+@media print{
+  .folha{padding:0 0 14mm;max-width:none;}
+  .rodape{position:fixed;left:0;right:0;bottom:0;margin:0;background:#fff;}
+  h2{break-after:avoid;}
+}
+.assinatura,.assinaturas,.linha-assinatura{break-inside:avoid;}
+@page{@bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:'IBM Plex Mono',monospace;font-size:8px;color:#8a8176;}}
+`;
+
+function timbreDocumentoHTML(){
+  const c = configSistema || {};
+  const logo = c.escritorio_logo_url || new URL('logo-sami.png', window.location.href).href;
+  const nome = c.nome_escritorio || 'SAMI Arquitetura';
+  const linhas = [
+    `${esc(cidadeDocumento())}, ${dataExtensoDocumento()}`,
+    [esc(nome), c.escritorio_cnpj ? `CNPJ ${esc(c.escritorio_cnpj)}` : ''].filter(Boolean).join(' · '),
+    c.escritorio_endereco ? esc(c.escritorio_endereco) : '',
+    [c.escritorio_telefone, c.escritorio_email, c.escritorio_site].filter(Boolean).map(esc).join(' · '),
+  ].filter(Boolean);
+  return `<table class="timbre"><tr>
+    <td><img src="${esc(logo)}" alt="${esc(nome)}" /></td>
+    <td class="dados">${linhas.join('<br>')}</td>
+  </tr></table>`;
+}
+function rodapeDocumentoHTML(nomeDoc){
+  const nome = (configSistema && configSistema.nome_escritorio) || 'SAMI Arquitetura';
+  return `<table class="rodape"><tr>
+    <td>${esc(nome)}${nomeDoc ? ` · ${esc(nomeDoc)}` : ''}</td>
+    <td>Gerado em ${new Date().toLocaleDateString('pt-BR')}</td>
+  </tr></table>`;
+}
+/* Linha de assinatura do escritório (nome, CNPJ e quem assina, como está nas configurações) */
+function assinaturaEscritorioHTML(){
+  const c = configSistema || {};
+  const quem = String(c.escritorio_responsaveis || '').split('\n').map(x => x.trim()).filter(Boolean);
+  return `<div class="assinatura">${esc(c.nome_escritorio || 'SAMI Arquitetura')}${c.escritorio_cnpj ? `<br>CNPJ ${esc(c.escritorio_cnpj)}` : ''}${quem.length ? `<br>${quem.map(esc).join(' · ')}` : ''}</div>`;
+}
+/* Monta a página completa de um documento. `tituloJanela` já vem pronto (com esc);
+   `css` são regras específicas do documento, aplicadas depois das padrão. */
+function docHTML(tituloJanela, corpo, css){
+  const nomeDoc = String(tituloJanela).split(' — ')[0];
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8" />
+<title>${tituloJanela}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${CSS_DOCUMENTO}${css || ''}</style></head>
+<body><div class="folha">
+${timbreDocumentoHTML()}
+${corpo}
+${rodapeDocumentoHTML(nomeDoc)}
+</div></body></html>`;
 }
 function toggleForm(id, show){
   const f = document.getElementById(id);
@@ -820,6 +887,7 @@ let dadosProjetoAtual = null;
 let abaProjetoAtual = 'geral';
 
 function trocarAbaProjeto(tab){
+  if(tab === 'contrato') tab = 'anexos';
   abaProjetoAtual = tab;
   document.querySelectorAll('.pd-tabcontent').forEach(el => el.classList.toggle('hidden', el.id !== 'pdtab-'+tab));
   document.querySelectorAll('.pd-tab').forEach(btn => btn.classList.toggle('on', btn.dataset.tab===tab));
@@ -828,9 +896,8 @@ function trocarAbaProjeto(tab){
   const abaAtiva = document.querySelector('.pd-tab.on');
   if(abaAtiva && abaAtiva.scrollIntoView) abaAtiva.scrollIntoView({ inline:'center', block:'nearest' });
   if(tab==='tarefas') loadQuadroProjeto();
-  if(tab==='anexos') loadAnexos();
+  if(tab==='anexos'){ loadAnexos(); loadContratosFora(); }
   if(tab==='orcamentos') loadOrcamentosProjeto();
-  if(tab==='contrato') loadContrato();
   if(tab==='produtividade') loadProdutividadeProjeto();
   if(tab==='atas') loadAtas();
   if(tab==='briefing') loadBriefing();
@@ -851,19 +918,14 @@ function fmtDataCurta(iso){
   return d.getFullYear() === new Date().getFullYear() ? base : `${base}/${String(d.getFullYear()).slice(2)}`;
 }
 
-function montarFaixaDados(projeto, contrato){
+function montarFaixaDados(projeto){
   const vazio = '<span class="pd-dado-vazio">—</span>';
   const cel = (rot, valor, cls) => `<div class="pd-dado"><small>${rot}</small><span class="${cls||''}">${valor || vazio}</span></div>`;
   const cliente = projeto.clientes?.nome_completo || projeto.cliente;
-  const contratoTxt = contrato
-    ? `Gerado${contrato.data_contrato ? ` · ${fmtDataBR(contrato.data_contrato)}` : ''}`
-    : '';
   return `<div class="pd-dados">
       ${cel('Cliente', cliente ? esc(cliente) : '')}
       ${cel('Localização', projeto.localizacao ? esc(projeto.localizacao) : '')}
-      ${cel('Arquiteta responsável', projeto.arquiteta_responsavel ? esc(projeto.arquiteta_responsavel) : '')}
       ${cel('Início da obra', projeto.data_inicio_obra ? fmtDataBR(projeto.data_inicio_obra) : '')}
-      ${cel('Contrato', contratoTxt ? esc(contratoTxt) : '', contrato ? 'pd-dado-ok' : '')}
     </div>
     <button type="button" class="pd-dados-editar" onclick="trocarAbaProjeto('dados')">Editar dados</button>`;
 }
@@ -1044,7 +1106,7 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
     { data: responsaveis }, { data: equipe }, { data: visitas }, { data: relatorios }, { data: execEtapas },
     { data: ambientes }, { data: rentabilidade },
     { data: temposEtapaAbertos }, { data: temposEtapaFechados }, { data: execucaoProjeto },
-    { data: compromissosProjeto }, { data: contratosProjeto }
+    { data: compromissosProjeto }
   ] = await Promise.all([
     sb.from('projetos').select('*, clientes(nome_completo)').eq('id', projetoId).single(),
     sb.from('etapas').select('*').eq('projeto_id', projetoId).order('ordem'),
@@ -1061,7 +1123,6 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
     sb.from('tarefas_tempo').select('etapa_id,duracao_segundos').not('etapa_id','is',null).not('duracao_segundos','is',null),
     sb.from('v_projetos_execucao').select('percentual_execucao,total_tarefas').eq('projeto_id', projetoId).maybeSingle(),
     sb.from('compromissos').select('id,titulo,data_hora,local').eq('projeto_id', projetoId).gte('data_hora', inicioDeHojeISO()).order('data_hora', { ascending: true }),
-    sb.from('contratos').select('id,numero_contrato,data_contrato').eq('projeto_id', projetoId).order('criado_em', { ascending: false }).limit(1),
   ]);
   if(!projeto) { navigate('projetos'); return; }
   dadosProjetoAtual = projeto;
@@ -1217,7 +1278,7 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
   renderCompromissosProjeto(compromissosProjeto);
 
   /* ---- Faixa de dados do projeto ---- */
-  document.getElementById('pdDadosWrap').innerHTML = montarFaixaDados(projeto, (contratosProjeto||[])[0]);
+  document.getElementById('pdDadosWrap').innerHTML = montarFaixaDados(projeto);
 
   /* ---- Financeiro ---- */
   const total = (parcelas||[]).reduce((s,p) => s + Number(p.valor), 0);
@@ -1470,20 +1531,14 @@ function abrirTermoEtapa(etapaId){
   sb.from('etapas').select('*').eq('id', etapaId).single().then(({data: et}) => {
     if(!et) return;
     const janela = window.open('', '_blank');
-    janela.document.write(`
-      <html><head><title>Termo de Entrega e Aprovação — ${esc(et.nome)}</title>
-      <style>body{font-family:Georgia,serif;max-width:680px;margin:60px auto;color:#211C18;line-height:1.6;padding:0 20px;}
-      h1{font-size:20px;}p{font-size:14px;}.assinatura{margin-top:80px;border-top:1px solid #999;width:320px;padding-top:8px;font-size:13px;}</style>
-      </head><body>
-      ${cabecalhoDocumentoHTML()}
-      <h1>Termo de Entrega e Aprovação de Etapa</h1>
+    janela.document.write(docHTML(`Termo de Entrega e Aprovação — ${esc(et.nome)}`, `      <h1>Termo de Entrega e Aprovação de Etapa</h1>
       <p><strong>Projeto:</strong> ${esc(dadosProjetoAtual?.nome||'')}</p>
       <p><strong>Etapa:</strong> ${esc(et.nome)}</p>
       <p>Declaro, para os devidos fins, que a etapa acima foi apresentada e entregue pela SAMI Arquitetura, e que o(a) cliente teve a oportunidade de revisar e aprovar o conteúdo apresentado nesta fase do projeto.</p>
       <p>Este documento formaliza a aprovação da etapa citada, servindo como registro de anuência para prosseguimento do projeto.</p>
       <div class="assinatura">Assinatura do cliente — ${new Date().toLocaleDateString('pt-BR')}</div>
-      ${rodapeDocumentoHTML()}
-      </body></html>`);
+      
+    `, `p{font-size:14px;}.assinatura{margin-top:80px;border-top:1px solid #999;width:320px;padding-top:8px;font-size:13px;}`));
     janela.document.close();
   });
 }
@@ -2435,14 +2490,7 @@ function abrirRelatorio(id){
   if(!r || !dadosProjetoAtual) return;
   const p = dadosProjetoAtual;
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Relatório de Acompanhamento de Obra — ${esc(p.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:720px;margin:50px auto;color:#211C18;line-height:1.6;padding:0 20px;}
-    h1{font-size:21px;margin-bottom:4px;}h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#5C554C;margin-top:32px;border-bottom:1px solid #E3DACD;padding-bottom:6px;}
-    p{font-size:14px;}table{width:100%;font-size:13.5px;margin-top:8px;}td{padding:3px 0;vertical-align:top;}td:first-child{color:#5C554C;width:220px;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>Relatório de Acompanhamento de Obra</h1>
+  janela.document.write(docHTML(`Relatório de Acompanhamento de Obra — ${esc(p.nome)}`, `    <h1>Relatório de Acompanhamento de Obra</h1>
     <p style="color:#5C554C;">${esc(p.nome)}</p>
 
     <h2>Informações Gerais do Projeto</h2>
@@ -2462,18 +2510,18 @@ function abrirRelatorio(id){
     </table>
 
     <h2>Itens Verificados (Feedback do Arquiteto)</h2>
-    <p>${esc(r.itens_verificados || '—').replace(/\\n/g,'<br>')}</p>
+    <p>${esc(r.itens_verificados || '—').replace(/\n/g,'<br>')}</p>
 
     <h2>Ações a Serem Tomadas</h2>
-    <p>${esc(r.acoes_a_tomar || '—').replace(/\\n/g,'<br>')}</p>
+    <p>${esc(r.acoes_a_tomar || '—').replace(/\n/g,'<br>')}</p>
 
     <h2>Comunicação e Coordenação</h2>
-    <p>${esc(r.comunicacao || '—').replace(/\\n/g,'<br>')}</p>
+    <p>${esc(r.comunicacao || '—').replace(/\n/g,'<br>')}</p>
 
     <h2>Registro Fotográfico</h2>
     <p>${r.link_fotos ? `<a href="${esc(r.link_fotos)}">${esc(r.link_fotos)}</a>` : '—'}</p>
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `p{font-size:14px;}table{width:100%;font-size:13.5px;margin-top:8px;}td{padding:3px 0;vertical-align:top;}td:first-child{color:#5C554C;width:220px;}`));
   janela.document.close();
 }
 
@@ -5221,17 +5269,7 @@ async function imprimirChecklistAprovacao(aprovacaoId){
   });
 
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>${esc(aprovacao.titulo)} — ${esc(dadosProjetoAtual.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:680px;margin:50px auto;color:#211C18;line-height:1.5;padding:0 20px;}
-    h1{font-size:21px;margin-bottom:4px;}h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#5C554C;margin-top:26px;border-bottom:1px solid #E3DACD;padding-bottom:6px;}
-    table{width:100%;border-collapse:collapse;font-size:13px;}
-    td{padding:6px 0;border-bottom:1px solid #F6F2EC;}
-    td:last-child{text-align:right;font-weight:600;}
-    .sem-resposta{color:#9C948A;font-style:italic;font-weight:400;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>${esc(aprovacao.titulo)}</h1>
+  janela.document.write(docHTML(`${esc(aprovacao.titulo)} — ${esc(dadosProjetoAtual.nome)}`, `    <h1>${esc(aprovacao.titulo)}</h1>
     <p style="color:#5C554C;">${esc(dadosProjetoAtual.nome)} · ${new Date(aprovacao.criado_em).toLocaleDateString('pt-BR')}</p>
     ${aprovacao.descricao ? `<p>${esc(aprovacao.descricao)}</p>` : ''}
     ${Array.from(grupos.entries()).map(([grupo, itensGrupo]) => `
@@ -5240,8 +5278,11 @@ async function imprimirChecklistAprovacao(aprovacaoId){
         ${itensGrupo.map(i => `<tr><td>${esc(i.nomeLimpo)}</td><td class="${i.resposta_opcao?'':'sem-resposta'}">${esc(i.resposta_opcao || (i.marcado?'Marcado':'—'))}</td></tr>`).join('')}
       </table>
     `).join('')}
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `table{width:100%;border-collapse:collapse;font-size:13px;}
+td{padding:6px 0;border-bottom:1px solid #F6F2EC;}
+td:last-child{text-align:right;font-weight:600;}
+.sem-resposta{color:#9C948A;font-style:italic;font-weight:400;}`));
   janela.document.close();
 }
 
@@ -5386,14 +5427,7 @@ function abrirAta(id){
   const a = (window._atasProjeto||[]).find(x => x.id===id);
   if(!a || !dadosProjetoAtual) return;
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Ata de Reunião — ${esc(dadosProjetoAtual.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:680px;margin:50px auto;color:#211C18;line-height:1.6;padding:0 20px;}
-    h1{font-size:21px;margin-bottom:4px;}h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#5C554C;margin-top:28px;border-bottom:1px solid #E3DACD;padding-bottom:6px;}
-    p{font-size:14px;white-space:pre-wrap;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>Ata de Reunião</h1>
+  janela.document.write(docHTML(`Ata de Reunião — ${esc(dadosProjetoAtual.nome)}`, `    <h1>Ata de Reunião</h1>
     <p style="color:#5C554C;">${esc(dadosProjetoAtual.nome)} · ${fmtDataBR(a.data)}</p>
 
     <h2>Participantes</h2>
@@ -5407,8 +5441,8 @@ function abrirAta(id){
 
     <h2>Responsáveis</h2>
     <p>${esc(a.responsaveis || '—')}</p>
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `p{font-size:14px;white-space:pre-wrap;}`));
   janela.document.close();
 }
 
@@ -5920,21 +5954,14 @@ function imprimirBriefing(){
   const respostas = (window._briefingRespostas||[]).filter(r => r.resposta && r.resposta.trim());
   const secoes = [...new Set(respostas.map(r => r.secao))];
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Briefing — ${esc(dadosProjetoAtual.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:680px;margin:50px auto;color:#211C18;line-height:1.5;padding:0 20px;}
-    h1{font-size:21px;margin-bottom:4px;}h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:#5C554C;margin-top:26px;border-bottom:1px solid #E3DACD;padding-bottom:6px;}
-    p.q{font-size:12.5px;color:#5C554C;margin:12px 0 0;}p.a{font-size:14px;margin:2px 0 0;white-space:pre-wrap;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>Briefing</h1>
+  janela.document.write(docHTML(`Briefing — ${esc(dadosProjetoAtual.nome)}`, `    <h1>Briefing</h1>
     <p style="color:#5C554C;">${esc(dadosProjetoAtual.nome)}</p>
     ${secoes.map(secao => `
       <h2>${esc(secao)}</h2>
       ${respostas.filter(r => r.secao===secao).map(r => `<p class="q">${esc(r.pergunta)}</p><p class="a">${esc(r.resposta)}</p>`).join('')}
     `).join('')}
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `p.q{font-size:12.5px;color:#5C554C;margin:12px 0 0;}p.a{font-size:14px;margin:2px 0 0;white-space:pre-wrap;}`));
   janela.document.close();
 }
 
@@ -6190,38 +6217,11 @@ function valorPorExtenso(valor){
   return resultado;
 }
 
-const ESCOPO_PADRAO_CONTRATO = `- Concepção/ Projeto de Arquitetura e Interiores:
-
-1ª etapa - estudo preliminar (EP - Etapa destinada à concepção e à representação do conjunto de informações técnicas iniciais, necessárias à compreensão da configuração do layout, podendo incluir soluções alternativas):
-Produtos apresentados nessa etapa: Plantas de Layout - Dessa etapa é gerada algumas plantas com melhor posicionamento e layout para os espaços, dimensionando equipamentos e móveis conforme necessidade dos moradores e alinhamento das ideias iniciais. As revisões destinadas a essa fase são limitadas a uma.
-
-2ª etapa – anteprojeto (AP - Etapa destinada à concepção e à representação das informações técnicas provisórias de detalhamento do projeto e de seus elementos.)
-Produtos apresentados nessa etapa: Imagens 3D realistas dos ambientes a sofrerem modificação após alinhamento com os clientes.
-Nessa etapa as modificações/ revisões de projeto são ilimitadas, porém todas essas alterações precisam acontecer dentro dessa fase, já que após a aprovação completa dessa etapa pelo contratante não serão mais realizadas modificações dentro desse pacote de projeto.
-
-3ª etapa - projeto para execução (PE - Etapa destinada à concepção e à representação final das informações técnicas do projeto e de seus elementos, instalações e componentes, completas, necessárias à contratação e à execução dos serviços de obra correspondentes):
--Elaboração do projeto para execução:
-a) Produtos a serem entregues:
-Levantamento de Necessidades e Briefing.
-Planta Baixa de Reforma: Desenvolvimento de planta baixa detalhada com layout otimizado, considerando as normas e os desejos do cliente.
-Projeto de Iluminação: Projeto completo de iluminação.
-Planta de Forro e Detalhamento de Gesso/Madeira: Projeto de forro, considerando o aproveitamento da iluminação e a estética desejada.
-Planta de Pisos e Revestimentos: Detalhamento da escolha de pisos e revestimentos, com plantas de paginação.
-Detalhamento de Marcenaria.
-Indicação de Decoração e Mobiliário: Sugestões para o estilo de decoração e indicação de móveis e elementos decorativos.
-Projeto de Pintura Personalizado: Definição de cores e acabamentos para pintura interna e externa da ampliação.
-Documentação em planta baixa 2D para posterior aprovação na prefeitura;
-
-Serviços adicionais a serem entregues conforme proposta:
-Indicações e orçamento em fornecedores parceiros;
-Acompanhamento em 01 loja para definições dos pisos e revestimentos;
-Uma visita no local para ambientação + fotografia;
-
-Após a entrega e aprovação do Projeto Executivo, o projeto será considerado finalizado. Qualquer modificação, ajuste ou revisão posterior será cobrada à parte, por Hora Técnica.
-Taxas provenientes de prefeitura para aprovação e regularização, não estão inclusas.
-O suporte para dúvidas e orientações relacionadas ao projeto será realizado via WhatsApp, de segunda a sexta-feira, das 9h às 18h;`;
-
-async function loadContrato(){
+/* Contratos ficam fora do sistema (PDF assinado em Anexos ou na pasta do OneDrive).
+   Aqui só: o atalho da pasta e os contratos que já tinham sido gerados por aqui (reimprimir). */
+async function loadContratosFora(){
+  const alvo = document.getElementById('blocoContratos');
+  if(!alvo) return;
   const [{ data: contratosExistentes }, { data: parcelas }, { data: configData }] = await Promise.all([
     sb.from('contratos').select('*').eq('projeto_id', projetoAtualId).order('criado_em',{ascending:false}),
     sb.from('financeiro_parcelas').select('descricao,valor,vencimento,forma_pagamento').eq('projeto_id', projetoAtualId).order('vencimento'),
@@ -6230,52 +6230,26 @@ async function loadContrato(){
   window._contratosProjeto = contratosExistentes || [];
   window._parcelasContrato = parcelas || [];
 
-  if((contratosExistentes||[]).length === 0){
-    document.getElementById('ctEscopo').value = ESCOPO_PADRAO_CONTRATO;
-    document.getElementById('ctDataContrato').value = dataLocalISO();
-    if(dadosProjetoAtual?.cliente_id){
-      const { data: cliente } = await sb.from('clientes').select('nome_completo,cpf,rg').eq('id', dadosProjetoAtual.cliente_id).single();
-      if(cliente){
-        document.getElementById('ctNome').value = cliente.nome_completo || '';
-        document.getElementById('ctCpf').value = cliente.cpf || '';
-        document.getElementById('ctRg').value = cliente.rg || '';
-      }
-    }
-  } else {
-    const ultimo = contratosExistentes[0];
-    document.getElementById('ctNumero').value = ultimo.numero_contrato || '';
-    document.getElementById('ctNome').value = ultimo.cliente_nome || '';
-    document.getElementById('ctCpf').value = ultimo.cliente_cpf || '';
-    document.getElementById('ctRg').value = ultimo.cliente_rg || '';
-    document.getElementById('ctDescricaoObjeto').value = ultimo.descricao_objeto || '';
-    document.getElementById('ctEscopo').value = ultimo.escopo_projeto || ESCOPO_PADRAO_CONTRATO;
-    document.getElementById('ctValorHonorarios').value = ultimo.valor_honorarios ? String(ultimo.valor_honorarios).replace('.',',') : '';
-    document.getElementById('ctValorRRT').value = ultimo.valor_rrt ? String(ultimo.valor_rrt).replace('.',',') : '';
-    document.getElementById('ctPrazoEP').value = ultimo.prazo_ep || 14;
-    document.getElementById('ctPrazoAP').value = ultimo.prazo_ap || 25;
-    document.getElementById('ctPrazoPE').value = ultimo.prazo_pe || 30;
-    document.getElementById('ctCidadeForo').value = ultimo.cidade_foro || configSistema?.cidade_padrao || 'Jundiaí';
-    document.getElementById('ctDataContrato').value = dataLocalISO();
-  }
-
   const linkPasta = configData?.link_pasta_contratos || '';
-  document.getElementById('listaContratos').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-      <p class="label" style="margin:0;">${(contratosExistentes||[]).length>0 ? 'Contratos já gerados' : ''}</p>
-      <div style="display:flex;gap:10px;">
-        ${linkPasta ? `<a href="${esc(linkPasta)}" target="_blank" rel="noopener" class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;font-size:12px;padding:6px 12px;text-decoration:none;color:var(--ink);">Abrir pasta no OneDrive</a>` : ''}
-        <button class="btn-ghost" style="font-size:11.5px;padding:0;" onclick="editarLinkPastaContratos()">${linkPasta?'trocar link da pasta':'+ vincular pasta do OneDrive'}</button>
-      </div>
+  const antigos = contratosExistentes || [];
+  alvo.innerHTML = `
+    <p class="label" style="margin:0 0 6px;">Contratos</p>
+    <p class="muted" style="font-size:12.5px;margin:0 0 12px;">O contrato fica fora do sistema. Guarde o PDF assinado em Anexos (acima) ou na pasta do OneDrive.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      ${linkPasta ? `<a href="${esc(linkPasta)}" target="_blank" rel="noopener" class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;font-size:12px;padding:6px 12px;text-decoration:none;color:var(--ink);">Abrir pasta no OneDrive</a>` : ''}
+      <button class="btn-ghost" style="font-size:11.5px;padding:0;" onclick="editarLinkPastaContratos()">${linkPasta?'trocar link da pasta':'+ vincular pasta do OneDrive'}</button>
     </div>
-    ${(contratosExistentes||[]).map(c => `
-      <div class="quicklink-item">
-        <span style="cursor:pointer;" onclick="reimprimirContrato('${c.id}')">Contrato${c.numero_contrato?` nº ${esc(c.numero_contrato)}`:''} — ${esc(c.cliente_nome||'')}</span>
-        <span style="display:flex;gap:10px;align-items:center;">
-          <button class="edit-link" onclick="reimprimirContrato('${c.id}')">PDF</button>
-          <button class="edit-link" onclick="baixarContratoWord('${c.id}')">Word</button>
-          <span class="badge line">${c.data_contrato?fmtDataBR(c.data_contrato):''}</span>
-        </span>
-      </div>`).join('')}`;
+    ${antigos.length > 0 ? `
+      <p class="label" style="margin:18px 0 8px;">Gerados antes pelo sistema</p>
+      ${antigos.map(c => `
+        <div class="quicklink-item">
+          <span style="cursor:pointer;" onclick="reimprimirContrato('${c.id}')">Contrato${c.numero_contrato?` nº ${esc(c.numero_contrato)}`:''} — ${esc(c.cliente_nome||'')}</span>
+          <span style="display:flex;gap:10px;align-items:center;">
+            <button class="edit-link" onclick="reimprimirContrato('${c.id}')">PDF</button>
+            <button class="edit-link" onclick="baixarContratoWord('${c.id}')">Word</button>
+            <span class="badge line">${c.data_contrato?fmtDataBR(c.data_contrato):''}</span>
+          </span>
+        </div>`).join('')}` : ''}`;
 }
 
 async function editarLinkPastaContratos(){
@@ -6285,33 +6259,7 @@ async function editarLinkPastaContratos(){
   if(novo===null) return;
   const resultado = await sb.from('config_financeiro').update({ link_pasta_contratos: novo.trim() || null }).eq('id', 1);
   if(checarErro(resultado, 'salvar link da pasta')) return;
-  loadContrato();
-}
-
-async function salvarEImprimirContrato(e){
-  e.preventDefault();
-  const valorHonorarios = parseValorBR(document.getElementById('ctValorHonorarios').value);
-  if(isNaN(valorHonorarios)){ alert('Digita o valor dos honorários.'); return; }
-  const dados = {
-    projeto_id: projetoAtualId,
-    numero_contrato: document.getElementById('ctNumero').value.trim() || null,
-    cliente_nome: document.getElementById('ctNome').value.trim(),
-    cliente_cpf: document.getElementById('ctCpf').value.trim() || null,
-    cliente_rg: document.getElementById('ctRg').value.trim() || null,
-    descricao_objeto: document.getElementById('ctDescricaoObjeto').value.trim() || null,
-    escopo_projeto: document.getElementById('ctEscopo').value,
-    valor_honorarios: valorHonorarios,
-    valor_rrt: document.getElementById('ctValorRRT').value.trim() ? parseValorBR(document.getElementById('ctValorRRT').value) : null,
-    prazo_ep: Number(document.getElementById('ctPrazoEP').value) || 14,
-    prazo_ap: Number(document.getElementById('ctPrazoAP').value) || 25,
-    prazo_pe: Number(document.getElementById('ctPrazoPE').value) || 30,
-    cidade_foro: document.getElementById('ctCidadeForo').value.trim() || 'Jundiaí',
-    data_contrato: document.getElementById('ctDataContrato').value || dataLocalISO(),
-  };
-  const resultado = await sb.from('contratos').insert(dados).select('*').single();
-  if(checarErro(resultado, 'salvar contrato')) return;
-  imprimirContrato(resultado.data, window._parcelasContrato||[]);
-  loadContrato();
+  loadContratosFora();
 }
 
 function reimprimirContrato(id){
@@ -6332,19 +6280,7 @@ function formatarParcelasContrato(parcelas){
 function montarHTMLContrato(c, parcelas){
   const dataC = new Date(c.data_contrato+'T00:00:00');
   const dataExtenso = `${String(dataC.getDate()).padStart(2,'0')} de ${MESES[dataC.getMonth()].toLowerCase()} de ${dataC.getFullYear()}`;
-  return `
-    <html><head><meta charset="utf-8" /><title>Contrato — ${esc(c.cliente_nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:720px;margin:50px auto;color:#211C18;line-height:1.6;padding:0 20px;}
-    h1{font-size:16px;text-align:center;margin-bottom:24px;}
-    h2{font-size:13px;text-transform:uppercase;letter-spacing:.03em;margin-top:22px;margin-bottom:6px;}
-    p,li{font-size:13px;text-align:justify;white-space:pre-wrap;}
-    ul{margin:6px 0;padding-left:20px;}
-    .assinaturas{margin-top:70px;display:flex;flex-direction:column;gap:50px;}
-    .linha-assinatura{border-top:1px solid #999;width:340px;padding-top:6px;font-size:12.5px;text-align:center;}
-    </style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>CONTRATO DE ELABORAÇÃO DE PROJETO DE ARQUITETURA DE INTERIORES${c.numero_contrato ? ` — Nº ${esc(c.numero_contrato)}` : ''}</h1>
+  return docHTML(`Contrato — ${esc(c.cliente_nome)}`, `    <h1>CONTRATO DE ELABORAÇÃO DE PROJETO DE ARQUITETURA DE INTERIORES${c.numero_contrato ? ` — Nº ${esc(c.numero_contrato)}` : ''}</h1>
 
     <p>Pelo presente instrumento particular, de um lado ${esc(c.cliente_nome)}${c.cliente_cpf?`, CPF n° ${esc(c.cliente_cpf)}`:''}${c.cliente_rg?`, RG n° ${esc(c.cliente_rg)}`:''}, doravante denominado simplesmente CONTRATANTE, e, de outro, a Arquiteta Mirella Sacha Matilde, inscrito no Conselho de Arquitetura e Urbanismo - CAU sob o nºA277813-0, CPF nº 455.196.998-28, RG nº 39.084.204-7 e, a Arquiteta Sabrina Coelho Alves de Andrade, inscrito no Conselho de Arquitetura e Urbanismo – CAU sob o n°A289541-2, CPF n°450.757.698-96, RG n°46.662.536-4, com escritório profissional online, intitulado SAMI Arquitetura, doravante denominado simplesmente CONTRATADO, têm, entre si, como justo e acertado o seguinte:</p>
 
@@ -6411,8 +6347,12 @@ function montarHTMLContrato(c, parcelas){
       <div class="linha-assinatura">CONTRATADA<br>Mirella Sacha Matilde<br>SAMI Arquitetura</div>
       <div class="linha-assinatura">CONTRATADA<br>Sabrina Coelho Alves de Andrade<br>SAMI Arquitetura</div>
     </div>
-    ${rodapeDocumentoHTML()}
-    </body></html>`;
+    
+    `, `p,li{font-size:13px;text-align:justify;white-space:pre-wrap;}
+ul{margin:6px 0;padding-left:20px;}
+.assinaturas{margin-top:70px;display:flex;flex-direction:column;gap:50px;}
+.linha-assinatura{border-top:1px solid #999;width:340px;padding-top:6px;font-size:12.5px;text-align:center;}
+h1{font-size:18px;}`);
 }
 
 function imprimirContrato(c, parcelas){
@@ -6451,17 +6391,7 @@ async function imprimirRecibo(parcelaId){
   const nomeProjeto = p.projetos?.nome || '';
 
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Recibo — ${esc(nomeCliente)}</title>
-    <style>body{font-family:Georgia,serif;max-width:640px;margin:60px auto;color:#211C18;line-height:1.7;padding:0 20px;}
-    h1{font-size:18px;text-align:center;margin-bottom:30px;}
-    p{font-size:14px;text-align:justify;}
-    .valor-destaque{font-size:22px;font-weight:700;text-align:center;margin:24px 0;font-family:Georgia,serif;}
-    .assinatura{margin-top:70px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;margin-left:auto;margin-right:auto;}
-    </style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>RECIBO DE PAGAMENTO</h1>
+  janela.document.write(docHTML(`Recibo — ${esc(nomeCliente)}`, `    <h1>RECIBO DE PAGAMENTO</h1>
 
     <p>Recebi de <b>${esc(nomeCliente)}</b> a importância de:</p>
     <p class="valor-destaque">${fmtMoeda(p.valor)}<br><span style="font-size:13px;font-weight:400;">(${valorPorExtenso(p.valor)})</span></p>
@@ -6469,11 +6399,13 @@ async function imprimirRecibo(parcelaId){
     ${p.forma_pagamento ? `<p>Forma de pagamento: ${esc(p.forma_pagamento)}.</p>` : ''}
     <p>Para maior clareza, firmamos o presente recibo, dando plena e total quitação do valor acima referido.</p>
 
-    <p style="margin-top:30px;">Jundiaí, ${dataExtenso}.</p>
+    <p style="margin-top:30px;">${esc(cidadeDocumento())}, ${dataExtenso}.</p>
 
-    <div class="assinatura">SAMI Arquitetura</div>
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    ${assinaturaEscritorioHTML()}
+    
+    `, `p{font-size:14px;text-align:justify;}
+.valor-destaque{font-size:22px;font-weight:700;text-align:center;margin:24px 0;font-family:'Space Grotesk',Arial,sans-serif;}
+.assinatura{margin-top:70px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;margin-left:auto;margin-right:auto;}`));
   janela.document.close();
 }
 
@@ -6486,22 +6418,16 @@ async function gerarTermoFinal(){
   const dataExtenso = `${String(hoje.getDate()).padStart(2,'0')} de ${MESES[hoje.getMonth()].toLowerCase()} de ${hoje.getFullYear()}`;
 
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Termo de Aceite Final — ${esc(p.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:680px;margin:60px auto;color:#211C18;line-height:1.7;padding:0 20px;}
-    h1{font-size:19px;text-align:center;margin-bottom:30px;}p{font-size:14px;text-align:justify;}
-    .assinatura{margin-top:80px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>TERMO DE ACEITE FINAL DE PROJETO</h1>
+  janela.document.write(docHTML(`Termo de Aceite Final — ${esc(p.nome)}`, `    <h1>TERMO DE ACEITE FINAL DE PROJETO</h1>
     <p><b>Projeto:</b> ${esc(p.nome)}</p>
     <p><b>Cliente:</b> ${esc(nomeCliente)}</p>
     <p>Declaramos, para os devidos fins, que o projeto acima identificado foi concluído e entregue pela SAMI Arquitetura em todas as suas etapas contratadas (Estudo Preliminar, Anteprojeto e Projeto Executivo), e que o(a) cliente teve a oportunidade de revisar, acompanhar e aprovar o conteúdo apresentado em cada uma dessas fases.</p>
     <p>Este documento formaliza o encerramento do escopo de projeto contratado, servindo como registro de aceite e quitação das obrigações de entrega por parte da CONTRATADA, nos termos do contrato firmado entre as partes.</p>
-    <p style="margin-top:30px;">Jundiaí, ${dataExtenso}.</p>
+    <p style="margin-top:30px;">${esc(cidadeDocumento())}, ${dataExtenso}.</p>
     <div class="assinatura">Assinatura do cliente</div>
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `p{font-size:14px;text-align:justify;}
+.assinatura{margin-top:80px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;}`));
   janela.document.close();
 }
 async function marcarTermoFinalAssinado(){
@@ -6518,23 +6444,17 @@ async function gerarAutorizacaoImagem(){
   const dataExtenso = `${String(hoje.getDate()).padStart(2,'0')} de ${MESES[hoje.getMonth()].toLowerCase()} de ${hoje.getFullYear()}`;
 
   const janela = window.open('', '_blank');
-  janela.document.write(`
-    <html><head><title>Autorização de Uso de Imagem — ${esc(p.nome)}</title>
-    <style>body{font-family:Georgia,serif;max-width:680px;margin:60px auto;color:#211C18;line-height:1.7;padding:0 20px;}
-    h1{font-size:19px;text-align:center;margin-bottom:30px;}p{font-size:14px;text-align:justify;}
-    .assinatura{margin-top:80px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;}</style>
-    </head><body>
-    ${cabecalhoDocumentoHTML()}
-    <h1>AUTORIZAÇÃO DE USO DE IMAGEM</h1>
+  janela.document.write(docHTML(`Autorização de Uso de Imagem — ${esc(p.nome)}`, `    <h1>AUTORIZAÇÃO DE USO DE IMAGEM</h1>
     <p><b>Projeto:</b> ${esc(p.nome)}</p>
     <p><b>Cliente:</b> ${esc(nomeCliente)}</p>
     <p>Eu, ${esc(nomeCliente)}, autorizo a SAMI Arquitetura a utilizar, de forma gratuita e por prazo indeterminado, as imagens fotográficas e/ou audiovisuais do projeto acima identificado, para fins de divulgação profissional em portfólio, redes sociais, site e demais materiais de marketing do escritório.</p>
     <p>Esta autorização está amparada pela Lei Federal nº 12.378/2010 (art. 16) e pela Lei Federal nº 9.610/1998 (Lei de Direitos Autorais), que resguardam ao autor do projeto de arquitetura o direito de utilizar o objeto de sua autoria para promoção própria.</p>
     <p>Fica resguardado o direito do CONTRATANTE de solicitar, a qualquer momento e por escrito, a não utilização de imagens específicas que identifiquem elementos de privacidade pessoal.</p>
-    <p style="margin-top:30px;">Jundiaí, ${dataExtenso}.</p>
+    <p style="margin-top:30px;">${esc(cidadeDocumento())}, ${dataExtenso}.</p>
     <div class="assinatura">Assinatura do cliente</div>
-    ${rodapeDocumentoHTML()}
-    </body></html>`);
+    
+    `, `p{font-size:14px;text-align:justify;}
+.assinatura{margin-top:80px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;}`));
   janela.document.close();
 }
 async function marcarAutorizacaoImagemAssinada(){
@@ -7746,16 +7666,50 @@ async function loadConfiguracoes(){
   document.getElementById('cfDiasConcluidas').value = c.dias_mostrar_concluidas ?? 30;
   document.getElementById('cfNomeEscritorio').value = c.nome_escritorio || 'SAMI Arquitetura';
   document.getElementById('cfCidade').value = c.cidade_padrao || 'Jundiaí';
+  document.getElementById('cfCnpj').value = c.escritorio_cnpj || '';
+  document.getElementById('cfEndereco').value = c.escritorio_endereco || '';
+  document.getElementById('cfTelefone').value = c.escritorio_telefone || '';
+  document.getElementById('cfEmail').value = c.escritorio_email || '';
+  document.getElementById('cfSite').value = c.escritorio_site || '';
+  document.getElementById('cfResponsaveis').value = c.escritorio_responsaveis || '';
+  window._logoEscritorio = c.escritorio_logo_url || null;
+  mostrarLogoEscritorio();
   document.getElementById('cfValorHora').value = c.valor_hora_tecnica ? String(c.valor_hora_tecnica).replace('.', ',') : '';
   document.getElementById('cfGoogleEmail').value = c.google_calendar_email || '';
   document.getElementById('configSalvo').textContent = '';
 }
 
+/* Logo do escritório: sobe pro storage e só vale depois de clicar em Salvar */
+function mostrarLogoEscritorio(){
+  const url = window._logoEscritorio || new URL('logo-sami.png', window.location.href).href;
+  document.getElementById('cfLogoPreview').innerHTML = `<img src="${esc(url)}" alt="Logo" style="max-width:100%;max-height:100%;object-fit:contain;" />`;
+}
+async function enviarLogoEscritorio(input){
+  const file = input.files && input.files[0];
+  if(!file) return;
+  if(file.size > 3 * 1024 * 1024){ alert('A imagem está muito grande (máximo 3 MB).'); input.value = ''; return; }
+  const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+  const nomeArquivo = `escritorio/logo-${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from('projetos-fotos').upload(nomeArquivo, file, { upsert: true });
+  input.value = '';
+  if(error){ alert('Não consegui enviar a logo: ' + error.message); return; }
+  const { data } = sb.storage.from('projetos-fotos').getPublicUrl(nomeArquivo);
+  window._logoEscritorio = data?.publicUrl || null;
+  mostrarLogoEscritorio();
+  document.getElementById('configSalvo').textContent = 'Logo enviada. Clique em Salvar para aplicar.';
+}
+function removerLogoEscritorio(){
+  window._logoEscritorio = null;
+  mostrarLogoEscritorio();
+  document.getElementById('configSalvo').textContent = 'Logo padrão selecionada. Clique em Salvar para aplicar.';
+}
+
 async function salvarConfiguracoes(e){
   e.preventDefault();
   const valorHora = document.getElementById('cfValorHora').value.trim();
+  const vazioNulo = id => document.getElementById(id).value.trim() || null;
 
-  const resultado = await sb.from('config_sistema').update({
+  const basicos = {
     cronometro_por_tarefa: document.getElementById('cfCronometroTarefa').checked,
     dias_alerta_prazo: Number(document.getElementById('cfDiasPrazo').value) || 3,
     dias_alerta_aniversario: Number(document.getElementById('cfDiasAniversario').value) || 15,
@@ -7764,12 +7718,32 @@ async function salvarConfiguracoes(e){
     cidade_padrao: document.getElementById('cfCidade').value.trim() || 'Jundiaí',
     valor_hora_tecnica: valorHora ? parseValorBR(valorHora) : null,
     google_calendar_email: document.getElementById('cfGoogleEmail').value.trim() || null,
-  }).eq('id', 1);
+  };
+  const dadosEscritorio = {
+    escritorio_cnpj: vazioNulo('cfCnpj'),
+    escritorio_endereco: vazioNulo('cfEndereco'),
+    escritorio_telefone: vazioNulo('cfTelefone'),
+    escritorio_email: vazioNulo('cfEmail'),
+    escritorio_site: vazioNulo('cfSite'),
+    escritorio_responsaveis: vazioNulo('cfResponsaveis'),
+    escritorio_logo_url: window._logoEscritorio || null,
+  };
 
+  let resultado = await sb.from('config_sistema').update({ ...basicos, ...dadosEscritorio }).eq('id', 1);
+  let semSql45 = false;
+  if(resultado.error && /escritorio_|column|schema cache/i.test(resultado.error.message || '')){
+    // O SQL 45 ainda não foi rodado: salva o que já existia e avisa
+    semSql45 = true;
+    resultado = await sb.from('config_sistema').update(basicos).eq('id', 1);
+  }
   if(checarErro(resultado, 'salvar configurações')) return;
 
   await carregarConfigSistema();
   const aviso = document.getElementById('configSalvo');
+  if(semSql45){
+    aviso.textContent = 'Salvo, mas os dados do escritório não foram: falta rodar o SQL 45 no Supabase.';
+    return;
+  }
   aviso.textContent = 'Salvo!';
   setTimeout(() => { aviso.textContent = ''; }, 2500);
 }

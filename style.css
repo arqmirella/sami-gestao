@@ -694,13 +694,12 @@
 
 /* ================= Detalhe do projeto: faixa de dados + botões por setor ================= */
 .pd-dados-wrap{margin-bottom:14px;}
-.pd-dados{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm);}
+.pd-dados{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-sm);}
 .pd-dado{padding:11px 16px;border-right:1px solid var(--line);min-width:0;}
 .pd-dado:last-child{border-right:none;}
 .pd-dado small{display:block;font-family:'IBM Plex Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--graphite);margin-bottom:4px;}
 .pd-dado span{display:block;font-size:13.5px;overflow-wrap:anywhere;}
 .pd-dado-vazio{color:#b9ad9a;}
-.pd-dado-ok{color:var(--sage);font-weight:600;}
 .pd-dados-editar{display:block;margin:6px 4px 0 auto;background:none;border:none;padding:2px 0;font-size:12px;color:var(--graphite);text-decoration:underline;cursor:pointer;}
 .pd-dados-editar:hover{color:var(--terracotta);}
 
@@ -770,9 +769,8 @@
 /* ---- Celular e telas estreitas ---- */
 @media (max-width: 960px){
   .geral-grid2{grid-template-columns:minmax(0,1fr);}
-  .pd-dados{grid-template-columns:repeat(3,minmax(0,1fr));}
-  .pd-dado:nth-child(3){border-right:none;}
-  .pd-dado:nth-child(-n+3){border-bottom:1px solid var(--line);}
+  .pd-dados{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .pd-dado:first-child{grid-column:1 / -1;border-right:none;border-bottom:1px solid var(--line);}
 }
 @media (max-width: 860px){
   /* uma faixa só, que rola pro lado e fica colada embaixo da barra do topo */
@@ -783,11 +781,6 @@
   .pd-grupo-chips{flex-wrap:nowrap;}
 }
 @media (max-width: 700px){
-  .pd-dados{grid-template-columns:repeat(2,minmax(0,1fr));}
-  .pd-dado,.pd-dado:nth-child(3){border-right:1px solid var(--line);border-bottom:1px solid var(--line);}
-  .pd-dado:nth-child(2n){border-right:none;}
-  .pd-dado:last-child{grid-column:1 / -1;border-right:none;border-bottom:none;}
-  .pd-dado:nth-last-child(2):nth-child(odd){border-bottom:1px solid var(--line);}
   .pd-dados-wrap.fora-geral{display:none;}
   .tl{padding-left:34px;}
   .tl-dot{left:-34px;}
