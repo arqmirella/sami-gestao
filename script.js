@@ -2817,7 +2817,7 @@ function renderKanbanTarefas(){
         const atrasada = t.status!=='concluida' && t.prazo && new Date(t.prazo+'T00:00:00') < hoje;
         const resp = respPorTarefa.get(t.id) || [];
         const tempoAberto = tempoAbertoPorTarefa.get(t.id);
-        return `<div class="task-card${atrasada?' atrasada':''}" draggable="true" data-tarefa-id="${t.id}" ondragstart="dragStartTarefa(event,'${t.id}')" ondragend="dragEndTarefa(event)">
+        return `<div class="task-card${atrasada?' atrasada':''}" draggable="true" data-tarefa-id="${t.id}" onclick="cliqueCardTarefa(event,'${t.id}')" ondragstart="dragStartTarefa(event,'${t.id}')" ondragend="dragEndTarefa(event)">
           <p class="label" style="margin-bottom:2px;">${t.projeto_id
             ? `<a href="#" onclick="event.preventDefault();navigate('projeto-detalhe',{projetoId:'${t.projeto_id}'})" style="color:inherit;text-decoration:none;border-bottom:1px dotted var(--terracotta);">${esc(t.projetos?.nome||'')}</a>`
             : '<span style="color:var(--clay);">Escritório</span>'}${t.ambientes?.nome ? ` · ${esc(t.ambientes.nome)}` : ''}</p>
@@ -2865,6 +2865,14 @@ function renderKanbanTarefas(){
       }).join('')}
     </div>`;
   }).join('');
+}
+
+/* Clicar em qualquer parte do card abre a tarefa. Cliques em botões, links, campos
+   (cronômetro, mover, remover, nome do projeto) continuam fazendo só o que fazem. */
+function cliqueCardTarefa(e, id){
+  if(e.target.closest('button, a, select, input, textarea, label, .timer-box')) return;
+  if(window.getSelection && String(window.getSelection()).length > 0) return; // estava selecionando texto
+  abrirModalEditarTarefa(id);
 }
 
 /* Arrastar e soltar no kanban (computador; no celular use os botões "→").
@@ -2991,7 +2999,7 @@ function renderListaFlatTarefas(){
     const atrasada = t.status!=='concluida' && t.prazo && new Date(t.prazo+'T00:00:00') < hoje;
     const resp = (respPorTarefa.get(t.id) || []).join(', ');
     const tempoTotal = window._tempoTotalPorTarefa?.get(t.id) || 0;
-    return `<div style="display:grid;grid-template-columns:1fr auto auto auto auto auto;gap:12px;padding:11px 18px;align-items:center;border-bottom:1px solid var(--line);font-size:13.5px;">
+    return `<div onclick="cliqueCardTarefa(event,'${t.id}')" style="display:grid;grid-template-columns:1fr auto auto auto auto auto;gap:12px;padding:11px 18px;align-items:center;border-bottom:1px solid var(--line);font-size:13.5px;cursor:pointer;">
       <div><p style="margin:0;">${esc(t.titulo)}</p><p style="margin:2px 0 0;font-size:12.5px;color:var(--graphite);">${esc(t.projetos?.nome||'')}${t.ambientes?.nome ? ` · ${esc(t.ambientes.nome)}` : ''}</p></div>
       <span style="font-size:12px;color:var(--graphite);">${esc(resp)||'—'}</span>
       <span class="mono" style="font-size:12px;color:${tempoTotal>0?'var(--terracotta)':'var(--graphite)'};white-space:nowrap;">${tempoTotal>0?fmtHoras(tempoTotal):'—'}</span>
@@ -4032,133 +4040,467 @@ async function excluirClienteAtual(){
   navigate('clientes');
 }
 
-/* ================= CONTEÚDO (planner de redes sociais) ================= */
-let mesRefConteudo = new Date();
+/* ================= CONTEÚDO (planner de redes sociais) =================
+   Calendário do mês + quadro por etapa + janela para editar cada post.
+   Tabelas: conteudo_posts (os posts) e redes_sociais_config (as redes/perfis, cada um com uma cor).
+   Os campos formato, legenda, hashtags e link_arte vêm do SQL 46. */
+let mesRefConteudo = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let visaoConteudo = 'cal';
+try{ if(localStorage.getItem('sami_planner_visao') === 'quadro') visaoConteudo = 'quadro'; }catch(e){}
+let redeFiltroConteudo = '';
+let _plArrastando = null;
+let _plEdit = null;
+
+const STATUS_CONTEUDO = {
+  ideia:     { n:'Ideia',       c:'#B9A88F', bg:'#F4EFE7' },
+  producao:  { n:'Em produção', c:'#D09B3C', bg:'#FBF1DB' },
+  agendado:  { n:'Agendado',    c:'#6B8068', bg:'#E8EEE6' },
+  publicado: { n:'Publicado',   c:'#3B342D', bg:'#ECE8E2' },
+};
+const ORDEM_STATUS_CONTEUDO = ['ideia','producao','agendado','publicado'];
+const DIAS_SEMANA_CURTO = ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+
+const svgFormato = (inner) => `<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+const FORMATOS_CONTEUDO = {
+  carrossel: { n:'Carrossel', ico: svgFormato('<rect x="5" y="3" width="9" height="10" rx="1.6"/><path d="M2.5 5.5v5"/>') },
+  reels:     { n:'Reels',     ico: svgFormato('<rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M6.8 5.9v4.2l3.4-2.1z" fill="currentColor"/>') },
+  dump:      { n:'Dump',      ico: svgFormato('<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>') },
+  moodboard: { n:'Moodboard', ico: svgFormato('<rect x="2.5" y="2.5" width="6" height="7" rx="1"/><rect x="10" y="2.5" width="3.5" height="4" rx="1"/><rect x="10" y="8" width="3.5" height="5.5" rx="1"/><rect x="2.5" y="11" width="6" height="2.5" rx="1"/>') },
+  pov:       { n:'POV',       ico: svgFormato('<path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z"/><circle cx="8" cy="8" r="1.7"/>') },
+  stories:   { n:'Stories',   ico: svgFormato('<circle cx="8" cy="8" r="5.5" stroke-dasharray="2.4 1.8"/>') },
+  foto:      { n:'Foto',      ico: svgFormato('<rect x="2.5" y="3" width="11" height="10" rx="1.8"/><circle cx="6" cy="7" r="1.1"/><path d="M3 12l3.4-3 2.6 2.2 1.6-1.4L13 12"/>') },
+  outro:     { n:'Outro',     ico: svgFormato('<circle cx="4" cy="8" r="1"/><circle cx="8" cy="8" r="1"/><circle cx="12" cy="8" r="1"/>') },
+};
 
 async function loadConteudo(){
-  const { data: redes } = await sb.from('redes_sociais_config').select('id,nome,cor').order('nome');
+  const [{ data: redes }, { data: posts }] = await Promise.all([
+    sb.from('redes_sociais_config').select('id,nome,cor').order('nome'),
+    sb.from('conteudo_posts').select('*, redes_sociais_config(nome,cor)').order('data', { ascending: true }),
+  ]);
   window._redesSociais = redes || [];
-
-  document.getElementById('listaRedesSociais').innerHTML = window._redesSociais.length===0
-    ? '<p class="muted" style="font-size:13px;">Nenhuma rede cadastrada ainda — adicione acima.</p>'
-    : window._redesSociais.map(r => `
-      <span class="chip" style="border-color:${r.cor};color:${r.cor};display:inline-flex;align-items:center;gap:6px;">
-        <span style="width:8px;height:8px;border-radius:50%;background:${r.cor};display:inline-block;"></span>
-        ${esc(r.nome)}
-        <button onclick="excluirRedeSocial('${r.id}')" style="background:none;border:none;color:inherit;cursor:pointer;font-size:12px;">×</button>
-      </span>`).join('');
-
-  document.getElementById('cpRede').innerHTML = window._redesSociais.length===0
-    ? '<option value="">Cadastre uma rede social acima primeiro</option>'
-    : window._redesSociais.map(r => `<option value="${r.id}">${esc(r.nome)}</option>`).join('');
-
-  document.getElementById('idRede').innerHTML = '<option value="">Sem rede vinculada</option>' +
-    window._redesSociais.map(r => `<option value="${r.id}">${esc(r.nome)}</option>`).join('');
-
-  const { data: posts } = await sb
-    .from('conteudo_posts')
-    .select('id,titulo,descricao,data,status,rede_id,redes_sociais_config(nome,cor)')
-    .order('data', { ascending: true });
   window._conteudoPosts = posts || [];
 
-  renderCalendarioConteudo();
-  renderListaConteudo();
+  // lista de redes da aba Referências
+  const idRede = document.getElementById('idRede');
+  if(idRede) idRede.innerHTML = '<option value="">Sem rede vinculada</option>' +
+    window._redesSociais.map(r => `<option value="${r.id}">${esc(r.nome)}</option>`).join('');
+
+  if(redeFiltroConteudo && !window._redesSociais.some(r => r.id === redeFiltroConteudo)) redeFiltroConteudo = '';
+  renderPlanner();
   loadIdeias();
 }
 
+async function garantirRedesConteudo(){
+  if(window._redesSociais && window._conteudoPosts) return;
+  const [{ data: redes }, { data: posts }] = await Promise.all([
+    sb.from('redes_sociais_config').select('id,nome,cor').order('nome'),
+    sb.from('conteudo_posts').select('*, redes_sociais_config(nome,cor)').order('data', { ascending: true }),
+  ]);
+  window._redesSociais = redes || [];
+  window._conteudoPosts = posts || [];
+}
+
+/* ---------- Tela ---------- */
+function postsFiltradosConteudo(){
+  return (window._conteudoPosts || []).filter(p => !redeFiltroConteudo || p.rede_id === redeFiltroConteudo);
+}
+function mesIsoConteudo(){
+  return `${mesRefConteudo.getFullYear()}-${String(mesRefConteudo.getMonth()+1).padStart(2,'0')}`;
+}
+function semanasDoMesConteudo(){
+  const ano = mesRefConteudo.getFullYear(), mes = mesRefConteudo.getMonth();
+  const deslocamento = (new Date(ano, mes, 1).getDay() + 6) % 7;      // semana começa na segunda
+  const totalDias = new Date(ano, mes + 1, 0).getDate();
+  const semanas = [];
+  for(let w = 0; w < Math.ceil((deslocamento + totalDias) / 7); w++){
+    const dias = [];
+    for(let k = 0; k < 7; k++) dias.push(new Date(ano, mes, 1 - deslocamento + w*7 + k));
+    semanas.push(dias);
+  }
+  return semanas;
+}
+
+function pillFormatoConteudo(p, classe){
+  const f = p.formato && FORMATOS_CONTEUDO[p.formato];
+  return f ? `<span class="${classe}">${f.ico}${f.n}</span>` : '';
+}
+
+function chipPostConteudo(p, mostrarRede){
+  const st = STATUS_CONTEUDO[p.status] || STATUS_CONTEUDO.ideia;
+  const rede = p.redes_sociais_config;
+  const dir = (p.status === 'publicado' ? '<span class="pl-ok">✓</span>' : '') +
+    (mostrarRede && rede ? `<i class="pl-rd" style="background:${esc(rede.cor)}" title="${esc(rede.nome)}"></i>` : '');
+  const fmt = pillFormatoConteudo(p, 'pl-fmt');
+  return `<div class="pl-post" draggable="true" style="--st:${st.c};--stbg:${st.bg}"
+      ondragstart="plArrastar(event,'${p.id}')" ondragend="plFimArraste(event)"
+      onclick="event.stopPropagation();abrirPostConteudo('${p.id}')" title="${esc(p.titulo)} · ${st.n}">
+    ${(fmt || dir) ? `<div class="pl-ptop">${fmt || '<span></span>'}<span class="pl-pr">${dir}</span></div>` : ''}
+    <div class="pl-ptit">${esc(p.titulo)}</div>
+  </div>`;
+}
+
+function cartaoQuadroConteudo(p){
+  const d = new Date(p.data + 'T00:00:00');
+  const rede = p.redes_sociais_config;
+  return `<div class="pl-card" draggable="true" ondragstart="plArrastar(event,'${p.id}')" ondragend="plFimArraste(event)" onclick="abrirPostConteudo('${p.id}')">
+    <div class="pl-ctop"><span class="pl-data"><b>${DIAS_SEMANA_CURTO[d.getDay()]}</b> · ${p.data.slice(8,10)}/${p.data.slice(5,7)}</span>${pillFormatoConteudo(p, 'pl-pill')}</div>
+    <div class="pl-ctit">${esc(p.titulo)}</div>
+    ${rede ? `<div class="pl-meta"><span class="pl-dot" style="background:${esc(rede.cor)}"></span>${esc(rede.nome)}</div>` : ''}
+  </div>`;
+}
+
+function renderPlanner(){
+  const raiz = document.getElementById('plRaiz');
+  if(!raiz) return;
+  const redes = window._redesSociais || [];
+  const mesIso = mesIsoConteudo();
+  const doMes = postsFiltradosConteudo().filter(p => String(p.data).slice(0,7) === mesIso);
+  const nomeMes = MESES[mesRefConteudo.getMonth()];
+  const mostrarRede = redes.length > 1 && !redeFiltroConteudo;
+  const hojeIso = dataLocalISO();
+
+  const conta = (s) => doMes.filter(p => p.status === s).length;
+  const total = doMes.length;
+  const prontos = conta('agendado') + conta('publicado');
+  const pct = total ? Math.round(prontos / total * 100) : 0;
+
+  const resumo = `<div class="pl-resumo">
+      <div class="pl-big">${total} ${total === 1 ? 'post' : 'posts'}<small>em ${nomeMes.toLowerCase()}</small></div>
+      <div class="pl-barra">
+        <div class="pl-trilho">${['publicado','agendado','producao','ideia'].map(s => conta(s) ? `<span style="flex:${conta(s)};background:${STATUS_CONTEUDO[s].c}"></span>` : '').join('')}</div>
+        <div class="pl-leg">${ORDEM_STATUS_CONTEUDO.map(s => `<span><i style="background:${STATUS_CONTEUDO[s].c}"></i>${STATUS_CONTEUDO[s].n} <b>${conta(s)}</b></span>`).join('')}</div>
+      </div>
+      <div class="pl-big pl-big-dir">${pct}%<small>${prontos} de ${total} ${total === 1 ? 'pronto' : 'prontos'}</small></div>
+    </div>`;
+
+  const toolbar = `<div class="pl-toolbar">
+      <div class="pl-mes">
+        <button type="button" class="pl-nav" onclick="mudarMesConteudo(-1)" aria-label="Mês anterior">‹</button>
+        <h2 class="display">${nomeMes} ${mesRefConteudo.getFullYear()}</h2>
+        <button type="button" class="pl-nav" onclick="mudarMesConteudo(1)" aria-label="Próximo mês">›</button>
+        <button type="button" class="pl-hoje" onclick="irParaHojeConteudo()">Hoje</button>
+      </div>
+      <div class="pl-sp"></div>
+      <div class="pl-seg">
+        <button type="button" class="${visaoConteudo === 'cal' ? 'on' : ''}" onclick="mudarVisaoConteudo('cal')"><span class="pl-so-desk">Calendário</span><span class="pl-so-mob">Lista</span></button>
+        <button type="button" class="${visaoConteudo === 'quadro' ? 'on' : ''}" onclick="mudarVisaoConteudo('quadro')">Quadro</button>
+      </div>
+      <button type="button" class="btn" onclick="abrirPostConteudo(null)"><span class="pl-so-desk">+ Novo post</span><span class="pl-so-mob">+ Post</span></button>
+    </div>
+    <div class="pl-filtros">
+      ${redes.length > 0 ? `<button type="button" class="pl-f ${redeFiltroConteudo === '' ? 'on' : ''}" onclick="filtrarRedeConteudo('')">Todas as redes</button>` : ''}
+      ${redes.map(r => `<button type="button" class="pl-f ${redeFiltroConteudo === r.id ? 'on' : ''}" onclick="filtrarRedeConteudo('${r.id}')"><i style="background:${esc(r.cor)}"></i>${esc(r.nome)}</button>`).join('')}
+      <button type="button" class="pl-f pl-f-add" onclick="abrirRedesConteudo()">${redes.length === 0 ? '+ cadastrar rede ou perfil' : '+ rede'}</button>
+    </div>`;
+
+  let corpo;
+  if(visaoConteudo === 'quadro'){
+    const col = (s) => {
+      const ps = doMes.filter(p => p.status === s);
+      return `<div class="pl-col" ondragover="plDragOver(event)" ondragleave="plDragLeave(event)" ondrop="plSoltarNaColuna(event,'${s}')">
+        <div class="pl-colh"><i style="background:${STATUS_CONTEUDO[s].c}"></i><b>${STATUS_CONTEUDO[s].n}</b><span>${ps.length}</span></div>
+        ${ps.length ? ps.map(cartaoQuadroConteudo).join('') : `<div class="pl-vazio">${s === 'publicado' ? 'Quando você marcar um post como publicado, o card vem para cá.' : 'Nenhum post nessa etapa.'}</div>`}
+        <button type="button" class="pl-add" onclick="abrirPostConteudo(null,null,'${s}')">+ Adicionar post</button>
+      </div>`;
+    };
+    corpo = `<div class="pl-quadro">${ORDEM_STATUS_CONTEUDO.map(col).join('')}</div>
+      <p class="pl-dica">Arraste o card entre as colunas para mudar a etapa · clique no card para editar</p>`;
+  } else {
+    const semanas = semanasDoMesConteudo();
+    const porDia = new Map();
+    postsFiltradosConteudo().forEach(p => { const l = porDia.get(p.data) || []; l.push(p); porDia.set(p.data, l); });
+
+    const grade = semanas.map(dias => `<div class="pl-sem">${dias.map((d, k) => {
+      const iso = dataLocalISO(d);
+      const fora = d.getMonth() !== mesRefConteudo.getMonth();
+      const num = fora ? `${d.getDate()}/${String(d.getMonth()+1).padStart(2,'0')}` : (iso === hojeIso ? `<b>${d.getDate()}</b>` : d.getDate());
+      return `<div class="pl-dia${fora ? ' fora' : ''}${k >= 5 ? ' fds' : ''}${iso === hojeIso ? ' hoje' : ''}" title="Criar post nesse dia"
+          onclick="abrirPostConteudo(null,'${iso}')" ondragover="plDragOver(event)" ondragleave="plDragLeave(event)" ondrop="plSoltarNoDia(event,'${iso}')">
+        <div class="pl-n">${num}</div>${(porDia.get(iso) || []).map(p => chipPostConteudo(p, mostrarRede)).join('')}</div>`;
+    }).join('')}</div>`).join('');
+
+    const lista = semanas.map(dias => {
+      const linhas = dias.filter(d => d.getMonth() === mesRefConteudo.getMonth()).map(d => {
+        const iso = dataLocalISO(d);
+        const ps = porDia.get(iso) || [];
+        if(ps.length === 0) return '';
+        return `<div class="pl-linhad"><div class="pl-dnum${iso === hojeIso ? ' hoje' : ''}"><small>${DIAS_SEMANA_CURTO[d.getDay()]}</small><b>${String(d.getDate()).padStart(2,'0')}</b></div>
+          <div>${ps.map(p => `${chipPostConteudo(p, mostrarRede)}<div class="pl-st"><i style="background:${(STATUS_CONTEUDO[p.status] || STATUS_CONTEUDO.ideia).c}"></i>${(STATUS_CONTEUDO[p.status] || STATUS_CONTEUDO.ideia).n}</div>`).join('')}</div></div>`;
+      }).join('');
+      if(!linhas) return '';
+      const noMes = dias.filter(d => d.getMonth() === mesRefConteudo.getMonth());
+      const fmt = (d) => `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
+      return `<div class="pl-semana">Semana de ${fmt(noMes[0])} a ${fmt(noMes[noMes.length-1])}</div>${linhas}`;
+    }).join('');
+
+    corpo = `<div class="pl-cal"><div class="pl-dows">${['SEG','TER','QUA','QUI','SEX','SÁB','DOM'].map(x => `<div>${x}</div>`).join('')}</div>${grade}</div>
+      <div class="pl-lista">${lista || `<p class="muted" style="margin:18px 2px;">Nenhum post em ${nomeMes.toLowerCase()}. Toque em "+ Novo post" para começar.</p>`}</div>
+      <p class="pl-dica">Clique num dia para criar um post · clique no card para editar · arraste o card para outro dia para mudar a data</p>`;
+  }
+
+  raiz.innerHTML = toolbar + resumo + corpo;
+}
+
+function mudarMesConteudo(delta){
+  mesRefConteudo = new Date(mesRefConteudo.getFullYear(), mesRefConteudo.getMonth() + delta, 1);
+  renderPlanner();
+}
+function irParaHojeConteudo(){
+  const h = new Date();
+  mesRefConteudo = new Date(h.getFullYear(), h.getMonth(), 1);
+  renderPlanner();
+}
+function mudarVisaoConteudo(v){
+  visaoConteudo = v;
+  try{ localStorage.setItem('sami_planner_visao', v); }catch(e){}
+  renderPlanner();
+}
+function filtrarRedeConteudo(id){
+  redeFiltroConteudo = id;
+  renderPlanner();
+}
+
+/* ---------- Arrastar e soltar ---------- */
+function plArrastar(ev, id){
+  _plArrastando = id;
+  try{ ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', id); }catch(e){}
+  if(ev.currentTarget && ev.currentTarget.classList) ev.currentTarget.classList.add('arrastando');
+}
+function plFimArraste(ev){
+  _plArrastando = null;
+  if(ev.currentTarget && ev.currentTarget.classList) ev.currentTarget.classList.remove('arrastando');
+  document.querySelectorAll('.pl-dia.alvo, .pl-col.alvo').forEach(el => el.classList.remove('alvo'));
+}
+function plDragOver(ev){
+  if(!_plArrastando) return;
+  ev.preventDefault();
+  ev.currentTarget.classList.add('alvo');
+}
+function plDragLeave(ev){
+  ev.currentTarget.classList.remove('alvo');
+}
+async function plSoltarNoDia(ev, iso){
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('alvo');
+  const id = _plArrastando; _plArrastando = null;
+  if(!id) return;
+  await atualizarCamposPostConteudo(id, { data: iso });
+}
+async function plSoltarNaColuna(ev, status){
+  ev.preventDefault();
+  ev.currentTarget.classList.remove('alvo');
+  const id = _plArrastando; _plArrastando = null;
+  if(!id) return;
+  await atualizarCamposPostConteudo(id, { status });
+}
+/* Atualiza na tela na hora e grava; se der erro, volta ao que está no banco */
+async function atualizarCamposPostConteudo(id, campos){
+  const p = (window._conteudoPosts || []).find(x => x.id === id);
+  if(!p) return;
+  const mudou = Object.keys(campos).some(k => p[k] !== campos[k]);
+  if(!mudou) return;
+  Object.assign(p, campos);
+  renderPlanner();
+  const r = await sb.from('conteudo_posts').update(campos).eq('id', id);
+  if(checarErro(r, 'atualizar post')){ loadConteudo(); return; }
+  loadConteudo();
+}
+
+/* ---------- Janela do post ---------- */
+function erroColunaAusenteConteudo(err){
+  if(!err) return false;
+  return err.code === 'PGRST204' || /column|coluna/i.test(err.message || '');
+}
+
+async function abrirPostConteudo(id, dataInicial, statusInicial){
+  await garantirRedesConteudo();
+  const redes = window._redesSociais || [];
+  const p = id ? (window._conteudoPosts || []).find(x => x.id === id) : null;
+  if(id && !p) return;
+
+  let data = p ? p.data : dataInicial;
+  if(!data){
+    const h = new Date();
+    data = (h.getFullYear() === mesRefConteudo.getFullYear() && h.getMonth() === mesRefConteudo.getMonth())
+      ? dataLocalISO(h) : dataLocalISO(mesRefConteudo);
+  }
+  _plEdit = {
+    id: p ? p.id : null,
+    formato: p ? (p.formato || '') : '',
+    rede: p ? (p.rede_id || '') : (redeFiltroConteudo || (redes.length === 1 ? redes[0].id : '')),
+    status: p ? (STATUS_CONTEUDO[p.status] ? p.status : 'ideia') : (statusInicial || 'ideia'),
+  };
+
+  const opcoesFormato = Object.entries(FORMATOS_CONTEUDO).map(([k, f]) =>
+    `<button type="button" class="pl-opt ${_plEdit.formato === k ? 'on' : ''}" data-v="${k}" onclick="plEscolher('formato','${k}',true)">${f.ico}${f.n}</button>`).join('');
+  const opcoesRede = redes.length === 0
+    ? '<span class="muted" style="font-size:13px;">Nenhuma rede cadastrada. Use o botão "+ rede" na tela do Planner.</span>'
+    : redes.map(r => `<button type="button" class="pl-opt ${_plEdit.rede === r.id ? 'on' : ''}" data-v="${r.id}" onclick="plEscolher('rede','${r.id}',true)"><i style="background:${esc(r.cor)};border-radius:50%"></i>${esc(r.nome)}</button>`).join('');
+  const opcoesEtapa = ORDEM_STATUS_CONTEUDO.map(s =>
+    `<button type="button" class="pl-opt st ${_plEdit.status === s ? 'on' : ''}" data-v="${s}" style="--st:${STATUS_CONTEUDO[s].c};--stbg:${STATUS_CONTEUDO[s].bg}" onclick="plEscolher('status','${s}',false)"><i style="background:${STATUS_CONTEUDO[s].c}"></i>${STATUS_CONTEUDO[s].n}</button>`).join('');
+
+  abrirModal(`
+    <form onsubmit="salvarPostConteudo(event)" autocomplete="off">
+      <div class="pl-mh">
+        <input id="plTitulo" class="pl-titulo" required maxlength="140" placeholder="Nome do post (ex: LC 04, Coleção Banheiros)" value="${p ? esc(p.titulo) : ''}" />
+        <button type="button" class="pl-x" onclick="fecharModalEditar()" aria-label="Fechar">×</button>
+      </div>
+      <div class="pl-l" style="margin-top:4px">Formato</div>
+      <div class="pl-opts" data-grupo="formato">${opcoesFormato}</div>
+      <div class="pl-linha">
+        <div><div class="pl-l">Rede</div><div class="pl-opts" data-grupo="rede">${opcoesRede}</div></div>
+        <div><div class="pl-l">Data <span id="plDiaSemana" class="pl-dsem"></span></div><input id="plData" class="pl-in" type="date" required value="${esc(data)}" oninput="plAtualizarDiaSemana()" /></div>
+      </div>
+      <div class="pl-l">Etapa</div>
+      <div class="pl-opts" data-grupo="status">${opcoesEtapa}</div>
+      <div class="pl-l">Legenda <button type="button" class="pl-copiar" onclick="plCopiarLegenda()">copiar legenda + hashtags</button></div>
+      <textarea id="plLegenda" class="pl-ta" rows="4" placeholder="Texto do post">${p ? esc(p.legenda || '') : ''}</textarea>
+      <div class="pl-l">Hashtags</div>
+      <input id="plHashtags" class="pl-in" placeholder="#arquitetura #interiores" value="${p ? esc(p.hashtags || '') : ''}" />
+      <div class="pl-l">Link da arte (Canva, Drive…)</div>
+      <input id="plLink" class="pl-in" type="url" placeholder="https://" value="${p ? esc(p.link_arte || '') : ''}" />
+      <div class="pl-l">Observações <span class="pl-dsem">(só para a equipe)</span></div>
+      <textarea id="plObs" class="pl-ta" rows="2" placeholder="Anotações, ideias, o que falta fazer">${p ? esc(p.descricao || '') : ''}</textarea>
+      <div class="pl-rod">
+        ${p ? '<button type="button" class="pl-del" onclick="excluirPostConteudo()">Excluir</button>' : ''}
+        <div class="pl-sp"></div>
+        ${p ? '<button type="button" class="pl-ghost" onclick="duplicarPostConteudo()">Duplicar</button>' : ''}
+        <button type="button" class="pl-ghost" onclick="fecharModalEditar()">Cancelar</button>
+        <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>`, { classe: 'pl-modal-box', tipo: 'pl' });
+  plAtualizarDiaSemana();
+  if(!p) setTimeout(() => { const t = document.getElementById('plTitulo'); if(t) t.focus(); }, 60);
+}
+
+function plEscolher(campo, valor, alternavel){
+  if(!_plEdit) return;
+  _plEdit[campo] = (alternavel && _plEdit[campo] === valor) ? '' : valor;
+  document.querySelectorAll(`#modalEditarConteudo [data-grupo="${campo}"] .pl-opt`).forEach(b => b.classList.toggle('on', b.dataset.v === _plEdit[campo]));
+}
+function plAtualizarDiaSemana(){
+  const el = document.getElementById('plDiaSemana');
+  const v = document.getElementById('plData')?.value;
+  if(!el) return;
+  el.textContent = v ? '· ' + new Date(v + 'T00:00:00').toLocaleDateString('pt-BR', { weekday: 'long' }) : '';
+}
+function plCopiarLegenda(){
+  const leg = document.getElementById('plLegenda').value.trim();
+  const hash = document.getElementById('plHashtags').value.trim();
+  if(!leg && !hash){ alert('Ainda não tem legenda nem hashtags para copiar.'); return; }
+  copiarTexto(leg + (hash ? '\n\n' + hash : ''));
+}
+
+async function salvarPostConteudo(e){
+  e.preventDefault();
+  if(!_plEdit) return;
+  const titulo = document.getElementById('plTitulo').value.trim();
+  const data = document.getElementById('plData').value;
+  if(!titulo){ alert('Dê um nome ao post.'); return; }
+  if(!data){ alert('Escolha a data do post.'); return; }
+  const base = {
+    titulo, data,
+    status: _plEdit.status,
+    rede_id: _plEdit.rede || null,
+    descricao: document.getElementById('plObs').value.trim() || null,
+  };
+  const extras = {
+    formato: _plEdit.formato || null,
+    legenda: document.getElementById('plLegenda').value.trim() || null,
+    hashtags: document.getElementById('plHashtags').value.trim() || null,
+    link_arte: document.getElementById('plLink').value.trim() || null,
+  };
+  const gravar = (dados) => _plEdit.id
+    ? sb.from('conteudo_posts').update(dados).eq('id', _plEdit.id)
+    : sb.from('conteudo_posts').insert(dados);
+
+  let r = await gravar({ ...base, ...extras });
+  let semSql46 = false;
+  if(r && r.error && erroColunaAusenteConteudo(r.error)){
+    // o SQL 46 ainda não foi rodado: grava só o que já existia no banco
+    r = await gravar(base);
+    semSql46 = !(r && r.error);
+  }
+  if(checarErro(r, 'salvar post')) return;
+  fecharModalEditar();
+  if(semSql46) alert('Salvei o nome, a data, a rede e a etapa. Formato, legenda, hashtags e link da arte só ficam guardados depois que você rodar o SQL 46 no Supabase.');
+  loadConteudo();
+}
+
+async function duplicarPostConteudo(){
+  const p = (window._conteudoPosts || []).find(x => x.id === (_plEdit && _plEdit.id));
+  if(!p) return;
+  const base = { titulo: `${p.titulo} (cópia)`, data: p.data, status: 'ideia', rede_id: p.rede_id || null, descricao: p.descricao || null };
+  const extras = { formato: p.formato || null, legenda: p.legenda || null, hashtags: p.hashtags || null, link_arte: p.link_arte || null };
+  let r = await sb.from('conteudo_posts').insert({ ...base, ...extras }).select('id').single();
+  if(r && r.error && erroColunaAusenteConteudo(r.error)) r = await sb.from('conteudo_posts').insert(base).select('id').single();
+  if(checarErro(r, 'duplicar post')) return;
+  const novoId = r.data && r.data.id;
+  fecharModalEditar();
+  await loadConteudo();
+  if(novoId) abrirPostConteudo(novoId);
+}
+
+async function excluirPostConteudo(){
+  if(!_plEdit || !_plEdit.id) return;
+  await excluirComConfirmacao('conteudo_posts', _plEdit.id, 'esse post', () => { fecharModalEditar(); loadConteudo(); });
+}
+
+/* Atalho "+ Novo conteúdo" da tela Início */
+function novoPostRapidoConteudo(){
+  navigate('conteudo');
+  setTimeout(() => abrirPostConteudo(null), 200);
+}
+
+/* ---------- Redes e perfis ---------- */
+function abrirRedesConteudo(){
+  const redes = window._redesSociais || [];
+  const contagem = new Map();
+  (window._conteudoPosts || []).forEach(p => { if(p.rede_id) contagem.set(p.rede_id, (contagem.get(p.rede_id) || 0) + 1); });
+  abrirModal(`
+    <div class="pl-mh"><p class="pl-titulo" style="border:none;font-size:20px;padding:0;margin:0;">Redes e perfis</p><button type="button" class="pl-x" onclick="fecharModalEditar()" aria-label="Fechar">×</button></div>
+    <p class="muted" style="margin:0 0 14px;font-size:13px;">Cadastre cada lugar onde você publica: Instagram, Pinterest, Facebook, YouTube, blog… Cada um tem a sua cor, que aparece nos posts.</p>
+    ${redes.length === 0 ? '<p class="muted" style="font-size:13px;">Nenhuma rede cadastrada ainda.</p>' : redes.map(r => `
+      <div class="pl-rede-lin">
+        <input type="color" value="${esc(r.cor)}" onchange="salvarRedeConteudo('${r.id}',{cor:this.value})" aria-label="Cor" />
+        <input class="pl-in" value="${esc(r.nome)}" maxlength="60" onchange="salvarRedeConteudo('${r.id}',{nome:this.value.trim()},this)" aria-label="Nome da rede" />
+        <span class="pl-rede-qtd">${contagem.get(r.id) || 0} ${(contagem.get(r.id) || 0) === 1 ? 'post' : 'posts'}</span>
+        <button type="button" class="remove-link" onclick="excluirRedeConteudo('${r.id}')">remover</button>
+      </div>`).join('')}
+    <form class="pl-rede-nova" onsubmit="criarRedeSocial(event)">
+      <input id="rsCor" type="color" value="#C1602E" aria-label="Cor" />
+      <input id="rsNome" class="pl-in" required maxlength="60" placeholder="Nova rede (ex: Pinterest, Facebook)" />
+      <button type="submit" class="btn">Adicionar</button>
+    </form>
+    <div class="pl-rod"><div class="pl-sp"></div><button type="button" class="pl-ghost" onclick="fecharModalEditar()">Fechar</button></div>`,
+    { classe: 'pl-modal-box pl-redes', tipo: 'pl' });
+}
 async function criarRedeSocial(e){
   e.preventDefault();
   const nome = document.getElementById('rsNome').value.trim();
   const cor = document.getElementById('rsCor').value;
   if(!nome) return;
-  const resultado = await sb.from('redes_sociais_config').insert({ nome, cor });
-  if(checarErro(resultado, 'cadastrar rede social')) return;
-  e.target.reset();
-  toggleForm('formRedeSocial', false);
-  loadConteudo();
+  const r = await sb.from('redes_sociais_config').insert({ nome, cor });
+  if(checarErro(r, 'cadastrar rede')) return;
+  await loadConteudo();
+  abrirRedesConteudo();
 }
-async function excluirRedeSocial(id){
-  await excluirComConfirmacao('redes_sociais_config', id, 'essa rede social', () => loadConteudo());
-}
-
-function renderCalendarioConteudo(){
-  document.getElementById('ccTitulo').textContent = `${MESES[mesRefConteudo.getMonth()]} ${mesRefConteudo.getFullYear()}`;
-  const postsPorDia = new Map();
-  (window._conteudoPosts||[]).forEach(p => {
-    const chave = chaveDia(new Date(p.data+'T00:00:00'));
-    const atual = postsPorDia.get(chave) || [];
-    atual.push(p);
-    postsPorDia.set(chave, atual);
-  });
-  const primeiroDia = new Date(mesRefConteudo.getFullYear(), mesRefConteudo.getMonth(), 1).getDay();
-  const totalDias = new Date(mesRefConteudo.getFullYear(), mesRefConteudo.getMonth()+1, 0).getDate();
-  const hoje = new Date();
-  let html = '';
-  for(let i=0;i<primeiroDia;i++) html += '<div></div>';
-  for(let d=1; d<=totalDias; d++){
-    const dataAtual = new Date(mesRefConteudo.getFullYear(), mesRefConteudo.getMonth(), d);
-    const chave = chaveDia(dataAtual);
-    const ehHoje = chave === chaveDia(hoje);
-    const postsDoDia = postsPorDia.get(chave) || [];
-    const dots = postsDoDia.slice(0,3).map(p => `<span class="cal-dot" style="background:${p.redes_sociais_config?.cor||'var(--terracotta)'};"></span>`).join('');
-    html += `<div class="cal-day${ehHoje?' today':''}" style="flex-direction:row;flex-wrap:wrap;gap:1px;align-content:center;justify-content:center;">${d}${postsDoDia.length ? `<span style="width:100%;display:flex;justify-content:center;gap:2px;">${dots}</span>` : ''}</div>`;
+async function salvarRedeConteudo(id, campos, inputEl){
+  if('nome' in campos && !campos.nome){
+    const atual = (window._redesSociais || []).find(r => r.id === id);
+    if(inputEl && atual) inputEl.value = atual.nome;
+    return;
   }
-  document.getElementById('ccGrid').innerHTML = html;
+  const r = await sb.from('redes_sociais_config').update(campos).eq('id', id);
+  if(checarErro(r, 'salvar rede')) return;
+  loadConteudo();
 }
-function mudarMesConteudo(delta){
-  mesRefConteudo = new Date(mesRefConteudo.getFullYear(), mesRefConteudo.getMonth()+delta, 1);
-  renderCalendarioConteudo();
-}
-
-const STATUS_CONTEUDO_LABEL = { ideia:'Ideia', producao:'Em produção', agendado:'Agendado', publicado:'Publicado' };
-
-function renderListaConteudo(){
-  const cont = document.getElementById('listaConteudo');
-  const posts = window._conteudoPosts || [];
-  cont.innerHTML = posts.length===0
-    ? '<p class="muted">Nenhum conteúdo planejado ainda.</p>'
-    : posts.map(p => `
-      <div class="task-card">
-        <div style="display:flex;justify-content:space-between;gap:8px;">
-          <p class="task-title">${esc(p.titulo)}</p>
-          <button class="remove-link" onclick="excluirConteudo('${p.id}')">remover</button>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;">
-          ${p.redes_sociais_config ? `<span class="badge line" style="color:${p.redes_sociais_config.cor};">${esc(p.redes_sociais_config.nome)}</span>` : ''}
-          <span class="badge line">${fmtDataBR(p.data)}</span>
-        </div>
-        ${p.descricao ? `<p style="font-size:12.5px;color:var(--graphite);margin:4px 0 8px;">${esc(p.descricao)}</p>` : ''}
-        <select onchange="atualizarStatusConteudo('${p.id}', this.value)" style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;">
-          ${Object.entries(STATUS_CONTEUDO_LABEL).map(([v,l]) => `<option value="${v}" ${v===p.status?'selected':''}>${l}</option>`).join('')}
-        </select>
-      </div>`).join('');
-}
-
-async function criarConteudo(e){
-  e.preventDefault();
-  const redeId = document.getElementById('cpRede').value;
-  const titulo = document.getElementById('cpTituloConteudo').value.trim();
-  const data = document.getElementById('cpDataConteudo').value;
-  if(!titulo || !data) return;
-  const resultado = await sb.from('conteudo_posts').insert({
-    rede_id: redeId || null,
-    titulo,
-    data,
-    status: document.getElementById('cpStatusConteudo').value,
-    descricao: document.getElementById('cpDescricaoConteudo').value.trim() || null,
+async function excluirRedeConteudo(id){
+  await excluirComConfirmacao('redes_sociais_config', id, 'essa rede (os posts dela continuam, só ficam sem rede)', async () => {
+    if(redeFiltroConteudo === id) redeFiltroConteudo = '';
+    await loadConteudo();
+    abrirRedesConteudo();
   });
-  if(checarErro(resultado, 'salvar conteúdo')) return;
-  e.target.reset();
-  toggleForm('formNovoConteudo', false);
-  loadConteudo();
-}
-async function atualizarStatusConteudo(id, status){
-  const r = await sb.from('conteudo_posts').update({ status }).eq('id', id);
-  if(checarErro(r, 'atualizar conteúdo')) return;
-  loadConteudo();
-}
-async function excluirConteudo(id){
-  await excluirComConfirmacao('conteudo_posts', id, 'esse conteúdo', () => loadConteudo());
 }
 
 /* ================= BUSCA GERAL ================= */
@@ -4637,15 +4979,19 @@ function abrirModal(html, opts){
   el.innerHTML = html;
   // Modais de formulário ficam melhor estreitos; um checklist com várias
   // salas precisa de mais largura pra não amontoar tudo. Passe {largo:true}
-  // pros casos assim.
-  el.classList.toggle('modal-box-largo', !!(opts && opts.largo));
-  document.getElementById('modalEditar').classList.remove('hidden');
+  // pros casos assim. {classe:'...'} acrescenta classes na caixa e {tipo:'pl'}
+  // marca a janela (no celular, a do Planner abre como uma folha por baixo).
+  el.className = 'modal-box' + (opts && opts.largo ? ' modal-box-largo' : '') + (opts && opts.classe ? ' ' + opts.classe : '');
+  const overlay = document.getElementById('modalEditar');
+  overlay.dataset.tipo = (opts && opts.tipo) || '';
+  overlay.classList.remove('hidden');
 }
 function fecharModalEditar(){
   document.getElementById('modalEditar').classList.add('hidden');
   const el = document.getElementById('modalEditarConteudo');
   el.innerHTML = '';
-  el.classList.remove('modal-box-largo');
+  el.className = 'modal-box';
+  document.getElementById('modalEditar').dataset.tipo = '';
   window._cartao = null;
   // A janela do cartão salva sozinha; ao fechar, atualiza as outras telas (progresso, Kanban geral)
   if(window._cartaoAlterado){ window._cartaoAlterado = false; recarregarAposEdicao(); }

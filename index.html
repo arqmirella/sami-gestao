@@ -225,7 +225,7 @@
               <button class="atalho" onclick="acaoRapida('projetos','formNovoProjeto')">+ Novo projeto</button>
               <button class="atalho" onclick="acaoRapida('clientes','formNovoCliente')">+ Novo cliente</button>
               <button class="atalho" onclick="acaoRapida('tarefas','formNovaTarefa')">+ Nova tarefa</button>
-              <button class="atalho" onclick="acaoRapida('conteudo','formNovoConteudo')">+ Novo conteúdo</button>
+              <button class="atalho" onclick="novoPostRapidoConteudo()">+ Novo conteúdo</button>
             </div>
           </div>
 
@@ -1138,56 +1138,9 @@
         <button type="button" class="chip ct-tab" data-tab="referencias" onclick="trocarAbaConteudo('referencias')">Referências</button>
       </div>
 
-      <!-- Aba: Planner -->
+      <!-- Aba: Planner (calendário + quadro; montado por renderPlanner) -->
       <div id="cttab-planner" class="ct-tabcontent">
-      <div class="card" style="margin-bottom:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <p class="label" style="margin:0;">Redes cadastradas</p>
-          <button class="btn-ghost" style="font-size:12px;padding:0;" onclick="toggleForm('formRedeSocial')">+ nova rede</button>
-        </div>
-        <form id="formRedeSocial" class="hidden" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;" onsubmit="criarRedeSocial(event)">
-          <input id="rsNome" required placeholder="Nome (ex: Instagram)" style="flex:1;border:1px solid var(--line);border-radius:9px;padding:8px 10px;" />
-          <input id="rsCor" type="color" value="#C1602E" style="width:44px;height:38px;border:1px solid var(--line);border-radius:9px;padding:2px;" />
-          <button class="btn">Salvar</button>
-        </form>
-        <div id="listaRedesSociais" class="chip-select"></div>
-      </div>
-
-      <div class="grid" style="grid-template-columns:1fr 1.1fr;margin-bottom:24px;">
-        <div class="card">
-          <div class="cal-head">
-            <p class="display" id="ccTitulo" style="font-weight:600;margin:0;"></p>
-            <div style="display:flex;gap:4px;">
-              <button class="navbtn-cal" onclick="mudarMesConteudo(-1)">‹</button>
-              <button class="navbtn-cal" onclick="mudarMesConteudo(1)">›</button>
-            </div>
-          </div>
-          <div class="cal-grid" style="margin-bottom:4px;">
-            <span class="cal-dow">D</span><span class="cal-dow">S</span><span class="cal-dow">T</span><span class="cal-dow">Q</span><span class="cal-dow">Q</span><span class="cal-dow">S</span><span class="cal-dow">S</span>
-          </div>
-          <div class="cal-grid" id="ccGrid"></div>
-        </div>
-        <div>
-          <button class="btn" style="margin-bottom:12px;" onclick="toggleForm('formNovoConteudo')">+ Novo conteúdo</button>
-          <form id="formNovoConteudo" class="form-box hidden" onsubmit="criarConteudo(event)">
-            <select id="cpRede" required></select>
-            <input id="cpTituloConteudo" required placeholder="Título / ideia do post" />
-            <input id="cpDataConteudo" type="date" required />
-            <select id="cpStatusConteudo">
-              <option value="ideia">Ideia</option>
-              <option value="producao">Em produção</option>
-              <option value="agendado">Agendado</option>
-              <option value="publicado">Publicado</option>
-            </select>
-            <textarea id="cpDescricaoConteudo" placeholder="Descrição (opcional)" rows="2" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
-            <div class="form-actions">
-              <button type="submit" class="btn">Salvar</button>
-              <button type="button" class="btn-ghost" onclick="toggleForm('formNovoConteudo', false)">Cancelar</button>
-            </div>
-          </form>
-          <div id="listaConteudo"></div>
-        </div>
-      </div>
+        <div id="plRaiz" class="pl"></div>
       </div>
 
       <!-- Aba: Roteiros de vídeo -->
