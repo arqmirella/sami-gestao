@@ -334,12 +334,22 @@
           <div class="chip-select" style="margin:0;" id="filtroStatusTarefas">
             <button type="button" class="chip on" data-filtro="todas" onclick="filtrarTarefas('todas')">Todas</button>
             <button type="button" class="chip" data-filtro="pendente" onclick="filtrarTarefas('pendente')">A fazer</button>
-            <button type="button" class="chip" data-filtro="em_andamento" onclick="filtrarTarefas('em_andamento')">Em andamento</button>
-            <button type="button" class="chip" data-filtro="concluida" onclick="filtrarTarefas('concluida')">Concluída</button>
+            <button type="button" class="chip" data-filtro="em_andamento" onclick="filtrarTarefas('em_andamento')">Fazendo</button>
+            <button type="button" class="chip" data-filtro="concluida" onclick="filtrarTarefas('concluida')">Feito</button>
             <button type="button" class="chip" data-filtro="atrasada" onclick="filtrarTarefas('atrasada')">Atrasada</button>
             <button type="button" class="chip" data-filtro="escritorio" onclick="filtrarTarefas('escritorio')">Escritório</button>
           </div>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <select id="filtroProjetoTarefas" onchange="filtrarProjetoTarefas(this.value)" style="border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:12.5px;">
+              <option value="todos">Todos os projetos</option>
+            </select>
+            <select id="filtroPrioridadeTarefas" onchange="filtrarPrioridadeTarefas(this.value)" style="border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:12.5px;">
+              <option value="todas">Todas as prioridades</option>
+              <option value="urgente">Urgente</option>
+              <option value="alta">Alta</option>
+              <option value="normal">Normal</option>
+              <option value="baixa">Baixa</option>
+            </select>
             <select id="filtroAmbienteTarefas" onchange="filtrarAmbienteTarefas(this.value)" style="border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:12.5px;">
               <option value="todos">Todos os ambientes</option>
             </select>
@@ -357,7 +367,18 @@
         </div>
         <form id="formNovaTarefa" class="form-box hidden" onsubmit="criarTarefaGlobal(event)">
           <input id="ntTitulo" required placeholder="Título da tarefa" />
-          <select id="ntProjeto" data-opcional="true" data-texto-vazio="Tarefa do escritório (sem projeto)"><option value="">Tarefa do escritório (sem projeto)</option></select>
+          <select id="ntProjeto" data-opcional="true" data-texto-vazio="Tarefa do escritório (sem projeto)" onchange="preencherEtapasAmbientesNovaTarefa(this.value)"><option value="">Tarefa do escritório (sem projeto)</option></select>
+          <div style="display:flex;gap:10px;margin-bottom:10px;">
+            <select id="ntEtapa" style="flex:1;"><option value="">Sem etapa</option></select>
+            <select id="ntAmbiente" style="flex:1;"><option value="">Sem ambiente</option></select>
+            <select id="ntPrioridade" style="flex:1;">
+              <option value="normal">Prioridade: Normal</option>
+              <option value="baixa">Prioridade: Baixa</option>
+              <option value="alta">Prioridade: Alta</option>
+              <option value="urgente">Prioridade: Urgente</option>
+            </select>
+          </div>
+          <textarea id="ntDescricao" rows="2" placeholder="Descrição (opcional)" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
           <div style="display:flex;gap:10px;align-items:center;margin-bottom:4px;">
             <label class="mono" style="font-size:10.5px;text-transform:uppercase;color:var(--graphite);flex:1;">Início</label>
             <label class="mono" style="font-size:10.5px;text-transform:uppercase;color:var(--graphite);flex:1;">Prazo</label>
@@ -385,9 +406,9 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;">
           <select id="ganttSeletor" onchange="renderCronograma()" style="max-width:320px;"></select>
           <div style="display:flex;gap:14px;align-items:center;font-size:12px;color:var(--graphite);">
-            <span><span class="cal-dot" style="background:var(--clay);display:inline-block;position:static;margin-right:4px;"></span>Pendente</span>
-            <span><span class="cal-dot" style="background:var(--terracotta);display:inline-block;position:static;margin-right:4px;"></span>Em andamento</span>
-            <span><span class="cal-dot" style="background:var(--sage);display:inline-block;position:static;margin-right:4px;"></span>Concluída</span>
+            <span><span class="cal-dot" style="background:var(--clay);display:inline-block;position:static;margin-right:4px;"></span>A fazer</span>
+            <span><span class="cal-dot" style="background:var(--terracotta);display:inline-block;position:static;margin-right:4px;"></span>Fazendo</span>
+            <span><span class="cal-dot" style="background:var(--sage);display:inline-block;position:static;margin-right:4px;"></span>Feito</span>
           </div>
         </div>
         <div class="card" id="ganttContainer" style="overflow-x:auto;"></div>

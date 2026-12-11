@@ -569,6 +569,9 @@
 .qd-etiq{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .qd-etiq-amb{background:rgba(92,85,76,.12);color:var(--graphite);}
 .qd-etiq-fazendo{background:rgba(193,96,46,.16);color:var(--terracottaDark);}
+.qd-etiq-prio-urgente{background:rgba(139,58,43,.16);color:var(--alert);}
+.qd-etiq-prio-alta{background:rgba(193,96,46,.16);color:var(--terracottaDark);}
+.qd-etiq-prio-baixa{background:rgba(92,110,90,.14);color:var(--sage);}
 .qd-rodape{display:flex;align-items:center;gap:10px;margin:8px 0 0 26px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--graphite);}
 .qd-atraso{color:var(--alert);font-weight:600;}
 .qd-ok{color:var(--sage);font-weight:600;}
@@ -588,6 +591,9 @@
 .qd-pilha-item{display:flex;align-items:flex-start;gap:8px;padding:4px 0;font-size:13px;}
 .qd-pilha-item span{cursor:pointer;flex:1;line-height:1.35;}
 .qd-pilha-item span.done{color:var(--graphite);text-decoration:line-through;}
+.qd-pilha-editar{background:none;border:none;color:var(--graphite);font-size:13px;padding:0;cursor:pointer;flex-shrink:0;}
+.qd-pilha-editar:hover{color:var(--terracotta);}
+.qd-col-sub{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--graphite);margin:0 0 8px;}
 .qd-pilha-acao{font-size:11.5px;padding:4px 0;margin-top:4px;}
 
 /* Resumo na visão geral */

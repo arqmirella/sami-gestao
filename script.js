@@ -1110,7 +1110,7 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
   ] = await Promise.all([
     sb.from('projetos').select('*, clientes(nome_completo)').eq('id', projetoId).single(),
     sb.from('etapas').select('*').eq('projeto_id', projetoId).order('ordem'),
-    sb.from('tarefas').select('id,titulo,status,terceirizado,prazo,data_inicio,etapa_id,ambiente_id,ordem_manual,ambientes(nome)').eq('projeto_id', projetoId).eq('arquivada', false).order('ordem_manual',{ascending:true,nullsFirst:false}).order('criado_em',{ascending:true}),
+    sb.from('tarefas').select('id,titulo,status,terceirizado,prazo,data_inicio,etapa_id,ambiente_id,ordem_manual,ambientes(nome),prioridade').eq('projeto_id', projetoId).eq('arquivada', false).order('ordem_manual',{ascending:true,nullsFirst:false}).order('criado_em',{ascending:true}),
     sb.from('financeiro_parcelas').select('id,descricao,valor,vencimento,status,data_pagamento').eq('projeto_id', projetoId).order('vencimento'),
     sb.from('tarefas_responsaveis').select('tarefa_id,equipe(nome)'),
     sb.from('equipe').select('id,nome').eq('ativo', true).order('nome'),
@@ -1552,6 +1552,21 @@ const QUADRO_STATUS = [
   { status:'em_andamento', label:'Fazendo', dot:'andamento' },
   { status:'concluida', label:'Feito', dot:'concluida' },
 ];
+// 2.6 — prioridade da tarefa. Campo novo no banco (ver prioridade-tarefas.sql);
+// sem o SQL, o valor fica 'normal' na tela e não quebra o que já existe.
+const PRIORIDADE_TAREFA = [
+  { valor:'baixa', label:'Baixa' },
+  { valor:'normal', label:'Normal' },
+  { valor:'alta', label:'Alta' },
+  { valor:'urgente', label:'Urgente' },
+];
+const PRIORIDADE_LABEL = { baixa:'Baixa', normal:'Normal', alta:'Alta', urgente:'Urgente' };
+function prioridadeDe(t){ return PRIORIDADE_LABEL[t.prioridade] ? t.prioridade : 'normal'; }
+function prioridadeEtiqueta(t){
+  const p = prioridadeDe(t);
+  if(p === 'normal') return '';
+  return `<span class="qd-etiq qd-etiq-prio-${p}">${PRIORIDADE_LABEL[p]}</span>`;
+}
 const QUADRO_CORES = ['#C1602E','#5C6E5A','#7A5C8E','#4A7A8C','#9C6B4F','#8B3A2B','#3E4A3E'];
 const QUADRO_FEITOS_VISIVEIS = 8;
 
@@ -1576,7 +1591,7 @@ async function temSchema43(){
   return window._s43;
 }
 function quadroCampos(schema){
-  return 'id,titulo,status,terceirizado,prazo,data_inicio,etapa_id,ambiente_id,ordem_manual,concluida_em,criado_em' +
+  return 'id,titulo,status,terceirizado,prazo,data_inicio,etapa_id,ambiente_id,ordem_manual,concluida_em,criado_em,prioridade' +
     (schema ? ',cartao,observacao,tarefa_itens(id,feito)' : '');
 }
 function quadroNormalizar(t){
@@ -1619,6 +1634,14 @@ async function loadQuadroProjeto(){
   });
   quadro = { projetoId: pid, schema, tarefas: [], resp, etapas: re.data||[], ambientes: ra.data||[], equipe: rq.data||[] };
   quadro.tarefas = (rt.data||[]).map(quadroNormalizar);
+  // 2.3 — os grupos de A fazer abrem por padrão; os outros começam fechados.
+  // A chave é a mesma usada em renderQuadro: coluna | etapa | ambiente.
+  quadroPilhasAbertas = new Set();
+  quadro.tarefas.forEach(t => {
+    if(!t.cartao && t.etapa_id && t.status !== 'em_andamento' && t.status !== 'concluida'){
+      quadroPilhasAbertas.add(`pendente|${t.etapa_id}|${t.ambiente_id||''}`);
+    }
+  });
   renderQuadro();
 }
 
@@ -1684,6 +1707,7 @@ function quadroCartaoHTML(t, hoje){
     (etapa && quadroVisao !== 'etapa') ? `<span class="qd-etiq" style="background:${cor}22;color:${cor};">${esc(etapa.nome)}</span>` : '',
     (amb && quadroVisao !== 'ambiente') ? `<span class="qd-etiq qd-etiq-amb">${esc(amb.nome)}</span>` : '',
     t.status === 'em_andamento' && quadroVisao !== 'andamento' ? '<span class="qd-etiq qd-etiq-fazendo">Fazendo</span>' : '',
+    prioridadeEtiqueta(t),
     t.terceirizado ? '<span class="qd-etiq qd-etiq-amb">Terceirizado</span>' : '',
   ].join('');
   const rodape = [
@@ -1709,19 +1733,25 @@ function quadroPilhaHTML(chave, itens){
   const t0 = itens[0];
   const etapa = quadro.etapas.find(e => e.id === t0.etapa_id);
   const amb = quadro.ambientes.find(a => a.id === t0.ambiente_id);
-  const titulo = [amb && amb.nome, etapa && etapa.nome].filter(Boolean).join(' · ') || 'Itens do checklist';
+  // 2.4 — rótulo legível, com Ambiente e Etapa por extenso, para diferenciar
+  // tarefas com o mesmo nome em ambientes/etapas diferentes.
+  const titulo = `Ambiente: ${amb ? amb.nome : 'Geral'} · Etapa: ${etapa ? etapa.nome : 'Sem etapa'}`;
   const feitos = itens.filter(i => i.status === 'concluida').length;
+  // 2.3 — mesmo fechado, o grupo mostra quantas concluídas e o próximo vencimento.
+  const proximos = itens.filter(i => i.status !== 'concluida' && i.prazo).map(i => i.prazo).sort();
+  const prox = proximos.length ? proximos[0] : null;
   const ids = itens.map(i => i.id).join(',');
   return `<div class="qd-pilha${aberta?' aberta':''}">
     <button type="button" class="qd-pilha-cab" onclick="quadroAlternarPilha('${esc(chave)}')">
       <span class="qd-seta">${aberta?'▾':'▸'}</span>
       <span class="qd-pilha-titulo">${esc(titulo)}</span>
-      <span class="qd-pilha-qtd">${feitos}/${itens.length}</span>
+      <span class="qd-pilha-qtd">${feitos} de ${itens.length} concluídas${prox ? ` · próx. ${fmtDataBR(prox)}` : ''}</span>
     </button>
     ${aberta ? `<div class="qd-pilha-corpo">
       ${itens.map(i => `<div class="qd-pilha-item">
         <input type="checkbox" ${i.status==='concluida'?'checked':''} onchange="quadroAlternarFeito('${i.id}')" />
-        <span class="${i.status==='concluida'?'done':''}" onclick="abrirModalEditarTarefa('${i.id}')">${esc(i.titulo)}</span>
+        <span class="${i.status==='concluida'?'done':''}" title="Clique para marcar/desmarcar" onclick="quadroAlternarFeito('${i.id}')">${esc(i.titulo)}</span>
+        <button type="button" class="qd-pilha-editar" title="Editar" onclick="event.stopPropagation();abrirModalEditarTarefa('${i.id}')">✎</button>
       </div>`).join('')}
       <button type="button" class="btn-ghost qd-pilha-acao" onclick="quadroDesempilhar('${ids}')">virar cartões separados</button>
     </div>` : ''}
@@ -1765,12 +1795,20 @@ function renderQuadro(){
       pilhas.get(k).push(t);
     });
 
+    // 2.3 / 2.4 — cada coluna mostra quantas concluídas e o próximo vencimento.
+    // Nas visões por Etapa/Ambiente, o nome da coluna também vem por extenso.
+    const feitosCol = daColuna.filter(t => t.status === 'concluida').length;
+    const proximosCol = daColuna.filter(t => t.status !== 'concluida' && t.prazo).map(t => t.prazo).sort();
+    const proxCol = proximosCol.length ? proximosCol[0] : null;
+    const nomeCol = col.tipo === 'etapa' ? `Etapa: ${col.nome}` : col.tipo === 'ambiente' ? `Ambiente: ${col.nome}` : col.nome;
     return `<div class="qd-col" data-col="${col.chave}" ondragover="quadroDragOver(event,this)" ondragleave="this.classList.remove('drag-over')" ondrop="quadroDrop(event,'${col.chave}',this)">
       <div class="col-header">
         ${col.dot ? `<span class="col-dot ${col.dot}"></span>` : ''}
-        <p class="col-label">${esc(col.nome)}</p>
+        <p class="col-label">${esc(nomeCol)}</p>
         <span class="col-count">${daColuna.length}</span>
       </div>
+      <p class="qd-col-sub">${feitosCol} de ${daColuna.length} concluídas${proxCol ? ` · próx. ${fmtDataBR(proxCol)}` : ''}</p>
+      ${ehFeito ? `<p class="qd-col-sub">Mostrando concluídas dos últimos ${DIAS_MOSTRAR_CONCLUIDAS} dias — <button type="button" class="btn-ghost" style="font-size:11.5px;padding:0;" onclick="abrirTarefasArquivadas()">ver arquivadas</button></p>` : ''}
       <div class="qd-lista">
         ${visiveis.map(t => quadroCartaoHTML(t, hoje)).join('')}
         ${ocultos ? `<button type="button" class="btn-ghost qd-mais" onclick="quadroTodosFeitos=true;renderQuadro()">ver mais ${ocultos} feito${ocultos>1?'s':''}</button>` : ''}
@@ -1786,11 +1824,14 @@ function renderQuadro(){
   const total = quadro.tarefas.length;
   cont.innerHTML = `
     ${quadro.schema ? '' : `<div class="qd-aviso">Falta rodar o <b>atualizacao-schema-43.sql</b> no Supabase para ativar observação e lista de itens dentro do cartão. O quadro já funciona sem isso.</div>`}
-    <div class="qd-barra">
-      <div class="qd-seg">
-        <button type="button" class="${quadroVisao==='andamento'?'on':''}" onclick="quadroTrocarVisao('andamento')">Andamento</button>
-        <button type="button" class="${quadroVisao==='etapa'?'on':''}" onclick="quadroTrocarVisao('etapa')">Etapa</button>
-        <button type="button" class="${quadroVisao==='ambiente'?'on':''}" onclick="quadroTrocarVisao('ambiente')">Ambiente</button>
+    <div class="qd-barra" style="align-items:flex-end;">
+      <div style="display:flex;flex-direction:column;">
+        <span class="label" style="margin:0 0 4px;">Agrupar por:</span>
+        <div class="qd-seg">
+          <button type="button" class="${quadroVisao==='andamento'?'on':''}" onclick="quadroTrocarVisao('andamento')">Andamento</button>
+          <button type="button" class="${quadroVisao==='etapa'?'on':''}" onclick="quadroTrocarVisao('etapa')">Etapa</button>
+          <button type="button" class="${quadroVisao==='ambiente'?'on':''}" onclick="quadroTrocarVisao('ambiente')">Ambiente</button>
+        </div>
       </div>
       <select class="qd-filtro" onchange="quadroFiltrar('etapa',this.value)">${opcoes(quadro.etapas, quadroFiltro.etapa, 'Todas as etapas', 'Sem etapa')}</select>
       <select class="qd-filtro" onchange="quadroFiltrar('ambiente',this.value)">${opcoes(quadro.ambientes, quadroFiltro.ambiente, 'Todos os ambientes', 'Sem ambiente')}</select>
@@ -2021,7 +2062,7 @@ async function abrirModalEditarTarefa(tarefaId){
     sb.from('tarefas_responsaveis').select('equipe_id').eq('tarefa_id', tarefaId),
   ];
   if(pidHint){
-    pedidos.push(sb.from('etapas').select('id,nome').eq('projeto_id', pidHint).order('ordem'));
+    pedidos.push(sb.from('etapas').select('id,nome,data_fim').eq('projeto_id', pidHint).order('ordem'));
     pedidos.push(sb.from('ambientes').select('id,nome').eq('projeto_id', pidHint).order('ordem'));
   }
   const res = await Promise.all(pedidos);
@@ -2031,7 +2072,7 @@ async function abrirModalEditarTarefa(tarefaId){
   if(pidHint && tarefa.projeto_id === pidHint){ etapas = res[6].data||[]; ambientes = res[7].data||[]; }
   else if(tarefa.projeto_id){
     const [e, a] = await Promise.all([
-      sb.from('etapas').select('id,nome').eq('projeto_id', tarefa.projeto_id).order('ordem'),
+      sb.from('etapas').select('id,nome,data_fim').eq('projeto_id', tarefa.projeto_id).order('ordem'),
       sb.from('ambientes').select('id,nome').eq('projeto_id', tarefa.projeto_id).order('ordem'),
     ]);
     etapas = e.data||[]; ambientes = a.data||[];
@@ -2055,6 +2096,10 @@ function cartaoHTML(){
   const c = window._cartao, t = c.tarefa;
   const nomeSalvoComentario = localStorage.getItem('sami_nome_recado') || '';
   const totalSegundos = c.registrosTempo.reduce((soma, r) => soma + (r.duracao_segundos || 0), 0);
+  // 2.7 — prazo herdado da etapa, com a data, em cinza.
+  const etapaDoCartao = t.etapa_id ? (c.etapas||[]).find(e => e.id === t.etapa_id) : null;
+  const prazoEtapa = etapaDoCartao ? etapaDoCartao.data_fim : null;
+  const tempoAbertoCartao = (c.registrosTempo||[]).find(r => !r.fim);
   const campo = 'width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;font-size:13.5px;';
   const rot = 'font-family:\'IBM Plex Mono\',monospace;font-size:11px;text-transform:uppercase;color:var(--graphite);display:block;margin:0 0 3px;';
   return `
@@ -2071,6 +2116,12 @@ function cartaoHTML(){
         <label style="${rot}">Andamento</label>
         <select onchange="cartaoSalvarStatus(this.value)" style="${campo}">
           ${QUADRO_STATUS.map(s => `<option value="${s.status}" ${s.status===t.status?'selected':''}>${s.label}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label style="${rot}">Prioridade</label>
+        <select onchange="cartaoSalvarCampos({prioridade:this.value})" style="${campo}">
+          ${PRIORIDADE_TAREFA.map(p => `<option value="${p.valor}" ${prioridadeDe(t)===p.valor?'selected':''}>${p.label}</option>`).join('')}
         </select>
       </div>
       ${t.projeto_id ? `
@@ -2091,7 +2142,7 @@ function cartaoHTML(){
         <input type="date" value="${t.prazo||''}" onchange="cartaoSalvarCampos({prazo:this.value||null})" style="${campo}" />
       </div>
     </div>
-    ${(!t.prazo && t.etapa_id) ? '<p class="muted" style="font-size:11.5px;margin:-4px 0 10px;">Sem prazo próprio: usa a data de fim da etapa, se ela tiver.</p>' : ''}
+    ${(!t.prazo && prazoEtapa) ? `<p class="muted" style="font-size:11.5px;margin:-4px 0 10px;">Prazo da etapa: ${fmtDataBR(prazoEtapa)} — sem prazo próprio, vale a data de fim da etapa.</p>` : ((!t.prazo && t.etapa_id) ? '<p class="muted" style="font-size:11.5px;margin:-4px 0 10px;">Sem prazo próprio e a etapa também não tem data de fim.</p>' : '')}
 
     <label style="${rot}">Responsáveis</label>
     <div id="cartaoResp" class="chip-select">${cartaoRespHTML()}</div>
@@ -2115,6 +2166,14 @@ function cartaoHTML(){
       ${c.registrosTempo.length > 0
         ? `<p class="muted" style="font-size:11.5px;margin:6px 0 0;">Somado de ${c.registrosTempo.length} sessão${c.registrosTempo.length>1?'ões':''} de cronômetro${c.registrosTempo.some(r=>!r.fim)?' · uma em andamento agora':''}</p>`
         : '<p class="muted" style="font-size:12.5px;margin:6px 0 0;">Nenhum registro de cronômetro ainda.</p>'}
+      ${cronometroPorTarefaAtivo()
+        ? (tempoAbertoCartao
+          ? `<button type="button" class="timer-stop" style="margin-top:8px;" onclick="pararCronometro('${tempoAbertoCartao.id}');fecharModalEditar();">■ Parar cronômetro</button>`
+          : `<div style="display:flex;gap:6px;margin-top:8px;">
+              <select id="sel-eq-${c.id}" class="timer-select" style="flex:1;"><option value="">Quem vai trabalhar?</option>${(c.equipe||[]).map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select>
+              <button type="button" class="timer-go" onclick="iniciarCronometro('${c.id}')">▶ Iniciar</button>
+            </div>`)
+        : '<p class="muted" style="font-size:11.5px;margin:6px 0 0;">Tempo medido por etapa. Para cronometrar por tarefa, ligue "Mostrar cronômetro em cada tarefa" em Configurações.</p>'}
     </div>
 
     <div class="cartao-secao">
@@ -2140,7 +2199,8 @@ function cartaoHTML(){
     <div class="cartao-rodape">
       <button type="button" class="btn-ghost" style="font-size:12px;" onclick="arquivarTarefa('${c.id}')">Arquivar</button>
       <button type="button" class="remove-link" onclick="cartaoExcluir()">Excluir cartão</button>
-      <button type="button" class="btn" style="margin-left:auto;" onclick="fecharModalEditar()">Pronto</button>
+      <span class="muted" style="font-size:11.5px;margin-left:auto;">Alterações salvas automaticamente.</span>
+      <button type="button" class="btn" onclick="fecharModalEditar()">Salvar</button>
     </div>`;
 }
 
@@ -2549,14 +2609,16 @@ async function salvarDadosObra(e){
 
 /* ================= TAREFAS (kanban global) ================= */
 const STATUS_TAREFA = [
-  { status:'pendente', label:'Pendente' },
-  { status:'em_andamento', label:'Em andamento' },
-  { status:'concluida', label:'Concluída' },
+  { status:'pendente', label:'A fazer' },
+  { status:'em_andamento', label:'Fazendo' },
+  { status:'concluida', label:'Feito' },
 ];
-const STATUS_TAREFA_LABEL = { pendente:'A fazer', em_andamento:'Em andamento', concluida:'Concluída' };
+const STATUS_TAREFA_LABEL = { pendente:'A fazer', em_andamento:'Fazendo', concluida:'Feito' };
 
 let filtroTarefaAtual = 'todas';
 let filtroAmbienteAtual = 'todos';
+let filtroProjetoAtual = 'todos';
+let filtroPrioridadeAtual = 'todas';
 let visaoTarefaAtual = 'kanban';
 
 async function loadTarefas(){
@@ -2574,7 +2636,7 @@ async function loadTarefas(){
   const s43 = await temSchema43();
   const [{ data: equipe }, { data: tarefas }, { data: responsaveis }, { data: temposAbertos }, { data: todasEtapas }, { data: temposFechados }] = await Promise.all([
     sb.from('equipe').select('id,nome').eq('ativo', true).order('nome'),
-    sb.from('tarefas').select('id,titulo,status,terceirizado,prazo,data_inicio,projeto_id,etapa_id,ambiente_id,ordem_manual,concluida_em,criado_em,' + (s43 ? 'cartao,' : '') + 'projetos(nome),ambientes(nome)').eq('arquivada', false).order('ordem_manual',{ascending:true,nullsFirst:false}).order('criado_em',{ascending:true}),
+    sb.from('tarefas').select('id,titulo,status,terceirizado,prazo,data_inicio,projeto_id,etapa_id,ambiente_id,ordem_manual,concluida_em,criado_em,prioridade,' + (s43 ? 'cartao,' : '') + 'projetos(nome),ambientes(nome)').eq('arquivada', false).order('ordem_manual',{ascending:true,nullsFirst:false}).order('criado_em',{ascending:true}),
     sb.from('tarefas_responsaveis').select('tarefa_id,equipe_id,equipe(nome)'),
     sb.from('tarefas_tempo').select('id,tarefa_id,etapa_id,equipe_id,inicio,equipe(nome)').is('fim', null),
     sb.from('etapas').select('id,nome,data_fim'),
@@ -2639,6 +2701,19 @@ async function loadTarefas(){
   });
   window._etapaTotaisMap = etapaTotaisMap;
 
+  // 2.11 — filtro por projeto na visão global, para ver um projeto por vez
+  // quando há vários projetos em andamento com tarefas de mesmo nome.
+  const projetosUnicos = new Map();
+  (tarefas||[]).forEach(t => { if(t.projeto_id && t.projetos?.nome) projetosUnicos.set(t.projeto_id, t.projetos.nome); });
+  const selProjeto = document.getElementById('filtroProjetoTarefas');
+  if(selProjeto){
+    const valorAtualProj = selProjeto.value || 'todos';
+    selProjeto.innerHTML = '<option value="todos">Todos os projetos</option><option value="sem_projeto">Sem projeto (Escritório)</option>' +
+      Array.from(projetosUnicos.entries()).map(([id,nome]) => `<option value="${id}">${esc(nome)}</option>`).join('');
+    selProjeto.value = valorAtualProj;
+    if(selProjeto.value !== valorAtualProj){ filtroProjetoAtual = 'todos'; selProjeto.value = 'todos'; }
+  }
+
   const ambientesUnicos = new Map();
   (tarefas||[]).forEach(t => { if(t.ambiente_id && t.ambientes?.nome) ambientesUnicos.set(t.ambiente_id, t.ambientes.nome); });
   const selAmbiente = document.getElementById('filtroAmbienteTarefas');
@@ -2689,6 +2764,14 @@ function filtrarAmbienteTarefas(valor){
   filtroAmbienteAtual = valor;
   renderTarefas();
 }
+function filtrarProjetoTarefas(valor){
+  filtroProjetoAtual = valor;
+  renderTarefas();
+}
+function filtrarPrioridadeTarefas(valor){
+  filtroPrioridadeAtual = valor;
+  renderTarefas();
+}
 function alternarVisaoTarefas(visao){
   visaoTarefaAtual = visao;
   document.querySelectorAll('[data-view-tarefa]').forEach(c => c.classList.toggle('on', c.dataset.viewTarefa===visao));
@@ -2712,6 +2795,11 @@ function tarefasFiltradas(){
       if(quando && quando < limiteConcluidas) return false;
     }
 
+    if(filtroProjetoAtual!=='todos'){
+      if(filtroProjetoAtual==='sem_projeto' && t.projeto_id) return false;
+      if(filtroProjetoAtual!=='sem_projeto' && t.projeto_id!==filtroProjetoAtual) return false;
+    }
+    if(filtroPrioridadeAtual!=='todas' && prioridadeDe(t)!==filtroPrioridadeAtual) return false;
     if(filtroAmbienteAtual!=='todos'){
       if(filtroAmbienteAtual==='sem_ambiente' && t.ambiente_id) return false;
       if(filtroAmbienteAtual!=='sem_ambiente' && t.ambiente_id!==filtroAmbienteAtual) return false;
@@ -2801,7 +2889,7 @@ function renderKanbanTarefas(){
         </div>
         ${linhaExtra}
         <div class="bar" style="margin:8px 0 4px;"><div style="width:${pct}%"></div></div>
-        <p class="barcaption" style="margin:0;">☑ ${totais.concluidas}/${totais.total} concluídas no total · ${g.nessaColuna} aqui</p>
+        <p class="barcaption" style="margin:0;">☑ ${totais.concluidas} de ${totais.total} itens concluídos · ${g.nessaColuna} neste cartão</p>
       </div>`;
     }).join('');
 
@@ -2831,6 +2919,7 @@ function renderKanbanTarefas(){
           <div style="margin-bottom:6px;">
             ${atrasada ? '<span class="badge alert">Atrasada</span>' : ''}
             ${t.terceirizado ? '<span class="badge clay">Terceirizado</span>' : ''}
+            ${prioridadeDe(t)!=='normal' ? `<span class="badge ${prioridadeDe(t)==='urgente'?'alert':prioridadeDe(t)==='alta'?'clay':'line'}">${PRIORIDADE_LABEL[prioridadeDe(t)]}</span>` : ''}
             ${resp.map(n => `<span class="badge line">${esc(n)}</span>`).join('')}
           </div>
           ${(t.data_inicio || t.prazo) ? `<p style="font-size:12px;margin:0 0 8px;color:${atrasada?'var(--alert)':'var(--graphite)'};">${t.data_inicio?`Início: ${fmtDataBR(t.data_inicio)}`:''}${t.data_inicio&&t.prazo?' · ':''}${t.prazo?`Prazo: ${fmtDataBR(t.prazo)}${t.prazo_herdado?' <span style="opacity:.7;font-size:11px;">(da etapa)</span>':''}`:''}</p>` : ''}
@@ -3045,17 +3134,41 @@ function renderListaFlatTarefas(){
   `;
 }
 
+async function preencherEtapasAmbientesNovaTarefa(projetoId){
+  const selEtapa = document.getElementById('ntEtapa');
+  const selAmbiente = document.getElementById('ntAmbiente');
+  if(!selEtapa || !selAmbiente) return;
+  if(!projetoId){
+    selEtapa.innerHTML = '<option value="">Sem etapa</option>';
+    selAmbiente.innerHTML = '<option value="">Sem ambiente</option>';
+    return;
+  }
+  const [{ data: etapas }, { data: ambientes }] = await Promise.all([
+    sb.from('etapas').select('id,nome').eq('projeto_id', projetoId).order('ordem'),
+    sb.from('ambientes').select('id,nome').eq('projeto_id', projetoId).order('ordem'),
+  ]);
+  selEtapa.innerHTML = '<option value="">Sem etapa</option>' + (etapas||[]).map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+  selAmbiente.innerHTML = '<option value="">Sem ambiente</option>' + (ambientes||[]).map(x => `<option value="${x.id}">${esc(x.nome)}</option>`).join('');
+}
 async function criarTarefaGlobal(e){
   e.preventDefault();
   const titulo = document.getElementById('ntTitulo').value.trim();
   const projetoId = document.getElementById('ntProjeto').value;
   if(!titulo) return;
-  const { data: tarefa } = await sb.from('tarefas').insert({
+  const s43 = await temSchema43();
+  const novaTarefa = {
     titulo, projeto_id: projetoId || null,
+    etapa_id: document.getElementById('ntEtapa')?.value || null,
+    ambiente_id: document.getElementById('ntAmbiente')?.value || null,
+    prioridade: document.getElementById('ntPrioridade')?.value || 'normal',
     prazo: document.getElementById('ntPrazo').value || null,
     data_inicio: document.getElementById('ntDataInicio').value || null,
     terceirizado: document.getElementById('ntTerceirizado').checked,
-  }).select('id').single();
+  };
+  // Descrição vai para Observação, que só existe depois do schema 43.
+  const descricao = document.getElementById('ntDescricao')?.value.trim();
+  if(s43 && descricao) novaTarefa.observacao = descricao;
+  const { data: tarefa } = await sb.from('tarefas').insert(novaTarefa).select('id').single();
 
   const chips = Array.from(document.querySelectorAll('#ntResponsaveis .chip.on')).map(c => c.dataset.id);
   if(tarefa && chips.length>0){
