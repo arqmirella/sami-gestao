@@ -105,6 +105,9 @@
   .pacote-nome{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;}
   .pacote-valor{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--terracotta);margin:0 0 8px;}
   .pacote-itens{margin:0;padding-left:16px;font-size:12.5px;color:var(--graphite);line-height:1.8;}
+  .pacote-prazo{margin:0 0 8px;font-size:12.5px;color:var(--graphite);}
+  .pacote-pgto{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;}
+  .pacote-pgto .pgto-linha{font-size:12.5px;}
 
   .aceite-botoes{display:flex;flex-direction:column;gap:10px;}
   .btn-aceitar{background:var(--terracotta);color:#fff;border:none;border-radius:10px;padding:15px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
@@ -194,6 +197,25 @@ function itensPacote(pkg){
   return [];
 }
 
+/* Pagamento por pacote: entrada em % do valor do pacote + restante em parcelas.
+   Se a parcela ficar abaixo da mínima, o número de parcelas diminui sozinho. */
+function pgtoPacote(pkg, p){
+  const valor = Number(pkg.valor || 0);
+  if(!valor) return '';
+  const pct = p.pgto_entrada_pct != null ? Number(p.pgto_entrada_pct) : 50;
+  const n = p.pgto_parcelas != null ? Number(p.pgto_parcelas) : 5;
+  const minima = p.pgto_parcela_minima != null ? Number(p.pgto_parcela_minima) : 0;
+  const entrada = valor * pct / 100;
+  const restante = valor - entrada;
+  let nEfetivo = n > 0 ? n : 1;
+  if(minima > 0 && restante > 0) nEfetivo = Math.max(1, Math.min(nEfetivo, Math.floor(restante / minima)));
+  const parcela = restante / nEfetivo;
+  return `<div class="pacote-pgto">
+    <div class="pgto-linha"><span>Entrada (${pct}%)</span><b>${fmtMoeda(entrada)}</b></div>
+    <div class="pgto-linha"><span>Restante em ${nEfetivo}x</span><b>${fmtMoeda(parcela)}</b></div>
+  </div>`;
+}
+
 function renderizarProposta(p){
   const cont = document.getElementById('conteudo');
   const cfg = p.config || {};
@@ -280,6 +302,8 @@ function renderizarProposta(p){
           <div class="pacote-card tom-${Math.min(i,2)+1} ${i===1 ? 'destaque' : ''}">
             <p class="pacote-nome">${esc(pkg.nome)}</p>
             <p class="pacote-valor">${pkg.valor ? fmtMoeda(pkg.valor) : 'Sob consulta'}</p>
+            <p class="pacote-prazo">Prazo: <b>${pkg.prazo_dias ? textoQuandoPorDias(pkg.prazo_dias) : (p.prazo_total_dias > 0 ? textoQuandoPorDias(p.prazo_total_dias) : 'a combinar')}</b></p>
+            ${pgtoPacote(pkg, p)}
             ${itensPacote(pkg).length ? `<ul class="pacote-itens">${itensPacote(pkg).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
           </div>`).join('')}
         </div>`; })()}
@@ -289,7 +313,7 @@ function renderizarProposta(p){
           <span class="invest-valor">${fmtMoeda(p.pacote_valor)}</span>
         </div>
         ${(p.entregaveis||[]).length ? `<ul class="invest-lista">${p.entregaveis.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}
-        ${p.prazo_total_dias > 0 ? `<p class="invest-nota">Prazo estimado do início até a entrega final: <b>${textoQuandoPorDias(p.prazo_total_dias)}</b></p>` : ''}
+        ${!pacotesAtivos(p).length && p.prazo_total_dias > 0 ? `<p class="invest-nota">Prazo estimado do início até a entrega final: <b>${textoQuandoPorDias(p.prazo_total_dias)}</b></p>` : ''}
         ${p.invest_nota ? `<p class="invest-nota">${esc(p.invest_nota)}</p>` : ''}
         ${p.mostrar_visitas ? `
         <div class="visita-card">
@@ -300,7 +324,11 @@ function renderizarProposta(p){
 
       <div class="bloco-p">
         <p class="bloco-label">Forma de pagamento</p>
-        ${(p.entrada_texto || p.parcelas_texto) ? `
+        ${(p.pgto_entrada_pct != null || p.pgto_parcelas != null) ? `
+        <div class="pgto-sugestao">
+          ${[p.pgto_parcela_minima ? `Parcela mínima ${fmtMoeda(p.pgto_parcela_minima)}` : '', p.pgto_rrt_valor ? `RRT à parte, ${fmtMoeda(p.pgto_rrt_valor)}` : '', cfg.rrt_padrao_texto].filter(Boolean).length ? `<p class="pgto-nota">${esc([p.pgto_parcela_minima ? `Parcela mínima ${fmtMoeda(p.pgto_parcela_minima)}` : '', p.pgto_rrt_valor ? `RRT à parte, ${fmtMoeda(p.pgto_rrt_valor)}` : '', cfg.rrt_padrao_texto].filter(Boolean).join(' · '))}</p>` : ''}
+        </div>` : ''}
+        ${(p.pgto_entrada_pct == null && p.pgto_parcelas == null && (p.entrada_texto || p.parcelas_texto)) ? `
         <div class="pgto-sugestao">
           ${p.entrada_texto ? `<div class="pgto-linha"><span>Entrada</span><b>${esc(p.entrada_texto)}</b></div>` : ''}
           ${p.parcelas_texto ? `<div class="pgto-linha"><span>Restante em</span><b>${esc(p.parcelas_texto)}</b></div>` : ''}

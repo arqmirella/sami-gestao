@@ -1141,12 +1141,15 @@
 
         <div class="card" style="margin-bottom:18px;">
           <p class="label" style="margin-bottom:10px;">Forma de pagamento</p>
-          <p class="muted" style="font-size:11.5px;margin:0 0 10px;">Estrutura já fixa — só preencha os valores de cada campo.</p>
+          <p class="muted" style="font-size:11.5px;margin:0 0 10px;">Você define os números e o sistema calcula a entrada e as parcelas de cada pacote. Se a parcela ficar abaixo da mínima, o número de parcelas diminui sozinho.</p>
           <div style="display:flex;gap:8px;margin-bottom:8px;">
-            <input id="ppEntradaTexto" placeholder="Valor da entrada — ex: R$ 20.400 ou 30%" style="flex:1;" />
-            <input id="ppParcelasTexto" placeholder="Valor do restante — ex: 10x no cartão" style="flex:1;" />
+            <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Entrada (%)</label><input id="ppEntradaPct" type="number" min="0" max="100" placeholder="50" style="width:100%;" /></div>
+            <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Nº de parcelas</label><input id="ppParcelasNum" type="number" min="1" placeholder="5" style="width:100%;" /></div>
           </div>
-          <input id="ppPgtoNota" placeholder="Valor da parcela mínima e outras condições (ex: Ou boleto, parcela mínima de R$ 900 · RRT à parte, R$ 580)" />
+          <div style="display:flex;gap:8px;">
+            <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Parcela mínima (R$)</label><input id="ppParcelaMinima" placeholder="ex: 1000" style="width:100%;" /></div>
+            <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">RRT à parte (R$)</label><input id="ppRrtValor" placeholder="ex: 580" style="width:100%;" /></div>
+          </div>
           <p class="muted" style="font-size:11.5px;margin:8px 0 0;">No link do cliente, aparece um campo pra ele sugerir outra forma de pagamento — a sugestão aparece aqui na proposta depois que ele responder.</p>
         </div>
 

@@ -8964,6 +8964,10 @@ function renderPacotesEditor(pacotes){
           <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Valor (R$)</label>
           <input class="pk-valor" value="${pk.valor ? String(pk.valor).replace('.',',') : ''}" placeholder="ex: 8258" style="width:100%;" />
         </div>
+        <div style="flex:1;">
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Prazo (dias úteis)</label>
+          <input class="pk-prazo" type="number" min="0" value="${pk.prazo_dias ?? ''}" placeholder="ex: 45" style="width:100%;" />
+        </div>
       </div>
       <textarea class="pk-itens" rows="3" placeholder="Itens inclusos, um por linha — ex: Levantamento e diagnóstico" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;">${esc(pk.itens || '')}</textarea>
     </div>`).join('');
@@ -8973,13 +8977,26 @@ async function salvarPacotesProposta(){
   const cards = Array.from(document.querySelectorAll('#pdPacotesEditor [data-pacote-id]'));
   for(const card of cards){
     const valor = card.querySelector('.pk-valor').value.trim();
+    const prazo = card.querySelector('.pk-prazo').value.trim();
     const resultado = await sb.from('proposta_pacotes').update({
       nome: card.querySelector('.pk-nome').value.trim() || 'Pacote',
       valor: valor ? (parseValorBR(valor) || null) : null,
+      prazo_dias: prazo ? Number(prazo) : null,
       ativo: card.querySelector('.pk-ativo').checked,
       itens: card.querySelector('.pk-itens').value.trim() || null,
     }).eq('id', card.dataset.pacoteId);
-    if(resultado && resultado.error) return resultado;
+    if(resultado && resultado.error){
+      // Coluna prazo_dias ainda não criada: salva o resto sem ela.
+      if(erroColunaAusenteConteudo(resultado.error)){
+        const retry = await sb.from('proposta_pacotes').update({
+          nome: card.querySelector('.pk-nome').value.trim() || 'Pacote',
+          valor: valor ? (parseValorBR(valor) || null) : null,
+          ativo: card.querySelector('.pk-ativo').checked,
+          itens: card.querySelector('.pk-itens').value.trim() || null,
+        }).eq('id', card.dataset.pacoteId);
+        if(retry && retry.error) return retry;
+      } else return resultado;
+    }
   }
   return { error: null };
 }
@@ -9161,9 +9178,10 @@ async function loadPropostaDetalhe(propostaId){
   document.getElementById('ppVisitaNome').value = p.visita_nome || '';
   document.getElementById('ppVisitaValor').value = p.visita_valor ? String(p.visita_valor).replace('.',',') : '';
   document.getElementById('ppVisitaDescricao').value = p.visita_descricao || '';
-  document.getElementById('ppEntradaTexto').value = p.entrada_texto || '';
-  document.getElementById('ppParcelasTexto').value = p.parcelas_texto || '';
-  document.getElementById('ppPgtoNota').value = p.pgto_nota || '';
+  document.getElementById('ppEntradaPct').value = p.pgto_entrada_pct ?? '';
+  document.getElementById('ppParcelasNum').value = p.pgto_parcelas ?? '';
+  document.getElementById('ppParcelaMinima').value = p.pgto_parcela_minima ? String(p.pgto_parcela_minima).replace('.',',') : '';
+  document.getElementById('ppRrtValor').value = p.pgto_rrt_valor ? String(p.pgto_rrt_valor).replace('.',',') : '';
   document.getElementById('ppMostrarBonus').checked = !!p.mostrar_bonus;
   document.getElementById('pdBonusCard').classList.toggle('hidden', !p.mostrar_bonus);
   document.getElementById('ppValidadeDias').value = p.validade_dias || 30;
@@ -9232,9 +9250,6 @@ async function salvarProposta(e){
     visita_nome: document.getElementById('ppVisitaNome').value.trim() || null,
     visita_valor: valorVisita ? (parseValorBR(valorVisita) || null) : null,
     visita_descricao: document.getElementById('ppVisitaDescricao').value.trim() || null,
-    entrada_texto: document.getElementById('ppEntradaTexto').value.trim() || null,
-    parcelas_texto: document.getElementById('ppParcelasTexto').value.trim() || null,
-    pgto_nota: document.getElementById('ppPgtoNota').value.trim() || null,
     mostrar_bonus: document.getElementById('ppMostrarBonus').checked,
     validade_dias: Number(document.getElementById('ppValidadeDias').value) || 30,
   };
@@ -9245,6 +9260,10 @@ async function salvarProposta(e){
     sobre_texto: document.getElementById('ppSobreTexto').value.trim() || null,
     entrega_texto: document.getElementById('ppEntregaTexto').value.trim() || null,
     fechamento_texto: document.getElementById('ppFechamentoTexto').value.trim() || null,
+    pgto_entrada_pct: document.getElementById('ppEntradaPct').value.trim() ? Number(document.getElementById('ppEntradaPct').value) : null,
+    pgto_parcelas: document.getElementById('ppParcelasNum').value.trim() ? Number(document.getElementById('ppParcelasNum').value) : null,
+    pgto_parcela_minima: document.getElementById('ppParcelaMinima').value.trim() ? (parseValorBR(document.getElementById('ppParcelaMinima').value) || null) : null,
+    pgto_rrt_valor: document.getElementById('ppRrtValor').value.trim() ? (parseValorBR(document.getElementById('ppRrtValor').value) || null) : null,
   };
   let resultado = await sb.from('propostas').update({ ...campos, ...camposNovos }).eq('id', propostaAtualId);
   if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)){
