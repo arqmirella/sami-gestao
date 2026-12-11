@@ -180,7 +180,7 @@ async function carregarERenderizar(){
       <p class="label">Progresso geral</p>
       <p class="pct">${p.percentual_execucao}%</p>
       <div class="bar"><div style="width:${p.percentual_execucao}%"></div></div>
-      ${p.data_prevista ? `<p style="font-size:12.5px;color:var(--graphite);margin:10px 0 0;">Previsão de entrega: ${fmtData(p.data_prevista)}</p>` : ''}
+      ${p.data_prevista ? (() => { const _hoje = new Date(); _hoje.setHours(0,0,0,0); const _atrasada = new Date(p.data_prevista+'T00:00:00') < _hoje; return `<p style="font-size:12.5px;color:${_atrasada?'#8B3A2B':'var(--graphite)'};margin:10px 0 0;">Previsão de entrega: ${fmtData(p.data_prevista)}${_atrasada?' · Atrasada':''}</p>`; })() : ''}
     </div>
 
     ${p.financeiro && (p.financeiro.parcelas||[]).length > 0 ? `
@@ -298,11 +298,12 @@ async function carregarERenderizar(){
             <div onclick="event.stopPropagation();">
               ${a.status==='pendente' ? `
                 <div class="dados-contrato-form">
-                  <p class="label" style="margin:0 0 6px;">Seus dados</p>
+                  <p class="label" style="margin:0 0 8px;" id="dc-passo-rotulo-${a.id}">Passo 1 de 3 · Você</p>
+                  <div id="dc-passo-1-${a.id}">
                   <label>Nome completo *</label>
                   <input id="dc-nome-${a.id}" value="${esc(a.dados_nome||'')}" />
                   <label>CPF *</label>
-                  <input id="dc-cpf-${a.id}" value="${esc(a.dados_cpf||'')}" placeholder="000.000.000-00" />
+                  <input id="dc-cpf-${a.id}" value="${esc(a.dados_cpf||'')}" placeholder="000.000.000-00" oninput="mascaraCpfPortal(this)" />
                   <label>RG</label>
                   <input id="dc-rg-${a.id}" value="${esc(a.dados_rg||'')}" />
                   <label>Data de nascimento</label>
@@ -314,13 +315,15 @@ async function carregarERenderizar(){
                   <label>Endereço atual</label>
                   <input id="dc-endereco-${a.id}" value="${esc(a.dados_endereco||'')}" />
                   <label>Telefones</label>
-                  <input id="dc-telefones-${a.id}" value="${esc(a.dados_telefones||'')}" />
+                  <input id="dc-telefones-${a.id}" value="${esc(a.dados_telefones||'')}" oninput="mascaraTelefonePortal(this)" />
                   <label>E-mail</label>
                   <input id="dc-email-${a.id}" value="${esc(a.dados_email||'')}" />
                   <label>Forma de pagamento combinada</label>
                   <input id="dc-pagamento-${a.id}" value="${esc(a.dados_forma_pagamento||'')}" />
 
-                  <p class="label" style="margin:14px 0 6px;">Cônjuge (se houver)</p>
+                  </div>
+                  <div id="dc-passo-2-${a.id}" style="display:none;">
+                  <p class="label" style="margin:0 0 6px;">Cônjuge (se houver)</p>
                   <label>Nome do cônjuge</label>
                   <input id="dc-conjugenome-${a.id}" value="${esc(a.dados_conjuge_nome||'')}" />
                   <label>Data de nascimento</label>
@@ -328,11 +331,13 @@ async function carregarERenderizar(){
                   <label>Profissão</label>
                   <input id="dc-conjugeprofissao-${a.id}" value="${esc(a.dados_conjuge_profissao||'')}" />
                   <label>Telefones</label>
-                  <input id="dc-conjugetelefones-${a.id}" value="${esc(a.dados_conjuge_telefones||'')}" />
+                  <input id="dc-conjugetelefones-${a.id}" value="${esc(a.dados_conjuge_telefones||'')}" oninput="mascaraTelefonePortal(this)" />
                   <label>E-mail</label>
                   <input id="dc-conjugeemail-${a.id}" value="${esc(a.dados_conjuge_email||'')}" />
 
-                  <p class="label" style="margin:14px 0 6px;">Informações da obra</p>
+                  </div>
+                  <div id="dc-passo-3-${a.id}" style="display:none;">
+                  <p class="label" style="margin:0 0 6px;">Informações da obra</p>
                   <label>Endereço da obra</label>
                   <input id="dc-obraendereco-${a.id}" value="${esc(a.dados_obra_endereco||'')}" />
                   <label>Nome do zelador</label>
@@ -344,7 +349,12 @@ async function carregarERenderizar(){
                   <label>Contato do síndico</label>
                   <input id="dc-sindicocontato-${a.id}" value="${esc(a.dados_sindico_contato||'')}" />
 
-                  <button class="btn-aprovar" style="margin-top:12px;" onclick="enviarDadosContrato('${a.id}')">Enviar dados</button>
+                  </div>
+                  <div style="display:flex;gap:8px;margin-top:12px;">
+                    <button type="button" class="btn-ajustar" id="dc-voltar-${a.id}" style="display:none;" onclick="passoDadosContrato('${a.id}', -1)">← Voltar</button>
+                    <button type="button" class="btn-aprovar" id="dc-avancar-${a.id}" style="flex:1;" onclick="passoDadosContrato('${a.id}', 1)">Continuar →</button>
+                    <button type="button" class="btn-aprovar" id="dc-enviar-${a.id}" style="flex:1;display:none;" onclick="enviarDadosContrato('${a.id}')">Enviar dados</button>
+                  </div>
                 </div>
               ` : `
                 <div class="aprov-comentario-lido">
@@ -372,7 +382,7 @@ async function carregarERenderizar(){
       }).join('')}
     </div>` : ''}
 
-    <p class="footer">Essa é uma tela somente de acompanhamento. Qualquer dúvida, fale direto com a equipe da SAMI.</p>
+    <p class="footer">Essa é uma tela somente de acompanhamento. Qualquer dúvida, fale direto com a equipe da SAMI:<br>WhatsApp <a href="https://wa.me/5511953034436" target="_blank" rel="noopener">(11) 95303-4436</a> · E-mail <a href="mailto:samiarquitetura@gmail.com">samiarquitetura@gmail.com</a></p>
   `;
 }
 
@@ -445,6 +455,37 @@ async function marcarItemChecklist(itemId, marcado){
   }
   await carregarERenderizar();
   reabrirEntregasAbertas();
+}
+
+// Dados para o contrato em 3 passos, com máscara de CPF e telefone.
+function mascaraCpfPortal(el){
+  const d = el.value.replace(/\D/g,'').slice(0,11);
+  el.value = d.length <= 3 ? d : d.length <= 6 ? d.slice(0,3)+'.'+d.slice(3) : d.length <= 9 ? d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6) : d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6,9)+'-'+d.slice(9);
+}
+function mascaraTelefonePortal(el){
+  const d = el.value.replace(/\D/g,'').slice(0,11);
+  el.value = d.length <= 2 ? (d ? '('+d : '') : d.length <= 6 ? '('+d.slice(0,2)+') '+d.slice(2) : d.length <= 10 ? '('+d.slice(0,2)+') '+d.slice(2,6)+'-'+d.slice(6) : '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7);
+}
+let _passoDados = {};
+function passoDadosContrato(aprovacaoId, delta){
+  const atual = _passoDados[aprovacaoId] || 1;
+  let proximo = atual + delta;
+  if(delta > 0 && atual === 1){
+    const nome = document.getElementById('dc-nome-'+aprovacaoId)?.value.trim();
+    const cpf = (document.getElementById('dc-cpf-'+aprovacaoId)?.value || '').replace(/\D/g,'');
+    if(!nome || cpf.length !== 11){ alert('Preenche o nome completo e um CPF válido para continuar.'); return; }
+  }
+  proximo = Math.max(1, Math.min(3, proximo));
+  _passoDados[aprovacaoId] = proximo;
+  [1,2,3].forEach(n => { const el = document.getElementById('dc-passo-'+n+'-'+aprovacaoId); if(el) el.style.display = n===proximo ? '' : 'none'; });
+  const rotulo = document.getElementById('dc-passo-rotulo-'+aprovacaoId);
+  if(rotulo) rotulo.textContent = 'Passo '+proximo+' de 3 · ' + ['Você','Cônjuge','Obra'][proximo-1];
+  const voltar = document.getElementById('dc-voltar-'+aprovacaoId);
+  const avancar = document.getElementById('dc-avancar-'+aprovacaoId);
+  const enviar = document.getElementById('dc-enviar-'+aprovacaoId);
+  if(voltar) voltar.style.display = proximo===1 ? 'none' : '';
+  if(avancar) avancar.style.display = proximo===3 ? 'none' : '';
+  if(enviar) enviar.style.display = proximo===3 ? '' : 'none';
 }
 
 async function enviarDadosContrato(aprovacaoId){

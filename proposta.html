@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Proposta · SAMI Arquitetura</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
@@ -14,7 +14,7 @@
   }
   *{box-sizing:border-box;}
   body{margin:0;background:var(--paper);color:var(--ink);font-family:'Inter',sans-serif;}
-  h1,h2,h3{font-family:'Space Grotesk',sans-serif;margin:0;}
+  h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;margin:0;}
   .mono{font-family:'IBM Plex Mono',monospace;}
 
   .estado{text-align:center;padding:80px 24px;color:var(--graphite);font-size:14.5px;max-width:420px;margin:0 auto;}
@@ -22,13 +22,13 @@
   .wrap{max-width:640px;margin:0 auto;padding:28px 16px 70px;}
   .tela{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 1px 2px rgba(33,28,24,.04),0 10px 30px -14px rgba(33,28,24,.14);}
 
-  .esc-capa{background:linear-gradient(160deg,var(--terracotta) 0%,var(--terracottaDark) 100%);color:#fff;padding:34px 26px 28px;}
-  .esc-logo{width:44px;height:44px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;margin-bottom:16px;}
-  .esc-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85;margin:0 0 8px;}
-  .esc-titulo{font-size:25px;font-weight:600;line-height:1.25;margin:0 0 8px;}
-  .esc-cliente{font-size:13.5px;opacity:.9;margin:0 0 14px;}
+  .esc-capa{background:var(--paper);color:var(--ink);padding:34px 26px 28px;border-bottom:1.5px solid var(--terracotta);}
+  .esc-logo{width:72px;height:72px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;margin-bottom:16px;}
+  .esc-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--terracotta);margin:0 0 8px;}
+  .esc-titulo{font-family:'Cormorant Garamond',Georgia,serif;font-size:34px;font-weight:600;line-height:1.15;margin:0 0 8px;}
+  .esc-cliente{font-size:14px;color:var(--graphite);margin:0 0 14px;}
   .esc-tags{display:flex;gap:6px;flex-wrap:wrap;}
-  .esc-tag{background:rgba(255,255,255,.16);border-radius:99px;padding:5px 12px;font-size:11.5px;}
+  .esc-tag{background:#fff;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:11.5px;color:var(--graphite);}
 
   .bloco-p{padding:22px 26px;border-bottom:1px solid var(--paper);}
   .bloco-p:last-child{border-bottom:none;}
@@ -209,20 +209,19 @@ function renderizarProposta(p){
       <div class="bloco-p">
         <p class="bloco-label">Etapas do projeto</p>
         ${p.etapas.map((et,i) => `
-          <details class="etapa-item">
-            <summary class="etapa-resumo">
+          <div class="etapa-item">
+            <div class="etapa-resumo" style="cursor:default;">
               <span class="etapa-num">${i+1}</span>
               <span class="etapa-nome-linha"><p>${esc(et.nome)}</p><span>${esc(et.quando||'')}</span></span>
-              <span class="etapa-saber-mais">saber mais <span class="etapa-chevron">›</span></span>
-            </summary>
+            </div>
             <div class="etapa-corpo">
+              ${(et.imagens||[]).length===1 ? imagemBloco(et.imagens[0]) : ''}
+              ${(et.imagens||[]).length>1 ? `<div class="grid-imagens">${et.imagens.map(im=>`<div class="imagem-ref"><img src="${esc(im.url)}" loading="lazy" />${im.legenda ? `<p class="imagem-ref-legenda">${esc(im.legenda)}</p>` : ''}</div>`).join('')}</div>` : ''}
               ${et.paragrafo ? `<p class="txt">${esc(et.paragrafo)}</p>` : ''}
               ${(et.produtos||[]).length ? `<p class="etapa-sub">Produtos apresentados:</p><ul class="etapa-lista">${et.produtos.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
               ${et.nota ? `<div class="nota-suave">${esc(et.nota)}</div>` : ''}
-              ${(et.imagens||[]).length===1 ? imagemBloco(et.imagens[0]) : ''}
-              ${(et.imagens||[]).length>1 ? `<div class="grid-imagens">${et.imagens.map(im=>`<div class="imagem-ref"><img src="${esc(im.url)}" loading="lazy" /></div>`).join('')}</div>` : ''}
             </div>
-          </details>`).join('')}
+          </div>`).join('')}
       </div>` : ''}
 
       ${(p.galeria||[]).length ? `
@@ -278,6 +277,13 @@ function renderizarProposta(p){
       <div class="bloco-p">
         <p class="fechamento-nota">${esc(cfg.fechamento_texto)}</p>
       </div>` : ''}
+
+      <div class="bloco-p">
+        <p class="bloco-label">O que acontece depois do aceite</p>
+        <p class="txt"><b>1 ·</b> Você aceita a proposta aqui mesmo.</p>
+        <p class="txt"><b>2 ·</b> A gente combina o contrato e os seus dados.</p>
+        <p class="txt"><b>3 ·</b> Começamos o projeto e você acompanha tudo pelo seu link.</p>
+      </div>
 
       <div class="bloco-p" id="blocoAceite">
         ${renderBlocoAceite(p)}

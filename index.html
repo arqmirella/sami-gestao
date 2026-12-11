@@ -27,11 +27,16 @@
       </div>
       <div class="field">
         <label class="mono" style="font-size:12px;text-transform:uppercase;color:var(--graphite);">Senha</label>
-        <input id="loginSenha" type="password" required placeholder="••••••••" />
+        <div style="display:flex;gap:6px;">
+          <input id="loginSenha" type="password" required placeholder="••••••••" style="flex:1;" />
+          <button type="button" class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;font-size:14px;padding:8px 10px;" title="Mostrar senha" onclick="alternarMostrarSenhaLogin(this)">👁</button>
+        </div>
       </div>
       <p id="loginErro" class="erro"></p>
       <button type="submit" class="btn" style="width:100%;padding:11px;">Entrar</button>
+      <p style="text-align:center;margin:12px 0 0;"><button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="esqueciSenha()">Esqueci minha senha</button></p>
     </form>
+    <p style="text-align:center;font-size:12px;color:var(--graphite);margin:20px 0 0;">SAMI Arquitetura e Interiores<br>WhatsApp <a href="https://wa.me/5511953034436" target="_blank" rel="noopener">(11) 95303-4436</a> · <a href="mailto:samiarquitetura@gmail.com">samiarquitetura@gmail.com</a><br><a href="https://www.instagram.com/sami.arquitetura" target="_blank" rel="noopener">@sami.arquitetura</a></p>
   </div>
 </div>
 
@@ -268,12 +273,8 @@
     <section id="view-projetos" class="hidden">
       <h1>Projetos</h1>
 
-      <div class="chip-select" style="margin-bottom:24px;">
-        <button type="button" class="chip pj-tab on" data-tab="dashboard" onclick="trocarAbaProjetosModulo('dashboard')">Dashboard</button>
-        <button type="button" class="chip pj-tab" data-tab="tarefas" onclick="trocarAbaProjetosModulo('tarefas')">Tarefas</button>
-        <button type="button" class="chip pj-tab" data-tab="cronograma" onclick="trocarAbaProjetosModulo('cronograma')">Cronograma</button>
-        <button type="button" class="chip pj-tab" data-tab="orcamentos" onclick="trocarAbaProjetosModulo('orcamentos')">Orçamentos</button>
-      </div>
+      <!-- 4.9 — as abas Dashboard / Tarefas / Cronograma / Orçamentos ficam
+           só no menu lateral, sem repetir aqui dentro da página. -->
 
       <!-- Sub-aba: Dashboard (inclui a lista de projetos) -->
       <div id="pjtab-dashboard" class="pj-tabcontent">
@@ -308,6 +309,8 @@
         <form id="formNovoProjeto" class="form-box hidden" onsubmit="criarProjeto(event)">
           <input id="npNome" required placeholder="Nome do projeto" />
           <select id="npClienteId"><option value="">Sem cliente vinculado</option></select>
+          <input id="npLocalizacao" placeholder="Endereço da obra (opcional)" />
+          <input id="npValorContrato" placeholder="Valor do contrato — R$ 0,00 (opcional)" />
           <label class="mono" style="font-size:12px;text-transform:uppercase;color:var(--graphite);">Previsão de entrega</label>
           <input id="npData" type="date" />
           <label class="mono" style="font-size:12px;text-transform:uppercase;color:var(--graphite);">Foto de capa (opcional)</label>
@@ -716,6 +719,12 @@
           </div>
           <input id="vsParticipantes" placeholder="Participantes" />
           <textarea id="vsAssuntos" placeholder="Assuntos discutidos" rows="3" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
+          <input id="vsLinkFotos" placeholder="Link das fotos (opcional)" />
+          <textarea id="vsPendencias" placeholder="Pendências (uma por linha, opcional) — cada uma vira uma tarefa do projeto" rows="3" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <select id="vsPendResp" style="flex:1;"><option value="">Responsável pelas pendências</option></select>
+            <input id="vsPendPrazo" type="date" style="flex:1;" title="Prazo das pendências" />
+          </div>
           <button class="btn">+ Registrar visita</button>
         </form>
         <div id="listaVisitas"></div>
@@ -870,6 +879,7 @@
           <p class="label">Dados da obra</p>
           <p class="muted" style="margin-top:0;">Esses dados são usados automaticamente nos relatórios de acompanhamento de obra.</p>
           <input id="doLocalizacao" placeholder="Localização / endereço da obra" />
+          <input id="doValorContrato" placeholder="Valor do contrato — R$ 0,00" />
           <input id="doDataInicio" type="date" title="Data de início da obra" />
           <input id="doArquiteta" placeholder="Arquiteta responsável" />
           <input id="doEmpresa" placeholder="Empresa de engenharia responsável" />
@@ -937,7 +947,7 @@
           <input id="clPagamento" placeholder="Forma de pagamento" style="flex:1;" />
         </div>
         <div style="display:flex;gap:8px;">
-          <input id="clTelefones" placeholder="Telefones para contato" style="flex:1;" />
+          <input id="clTelefones" placeholder="Telefones para contato" style="flex:1;" oninput="mascaraTelefone(this)" />
           <input id="clEmail" placeholder="E-mail" style="flex:1;" />
         </div>
 
@@ -948,7 +958,7 @@
           <input id="clConjugeProfissao" placeholder="Profissão" style="flex:1;" />
         </div>
         <div style="display:flex;gap:8px;">
-          <input id="clConjugeTelefones" placeholder="Telefones" style="flex:1;" />
+          <input id="clConjugeTelefones" placeholder="Telefones" style="flex:1;" oninput="mascaraTelefone(this)" />
           <input id="clConjugeEmail" placeholder="E-mail" style="flex:1;" />
         </div>
 
@@ -1005,7 +1015,7 @@
         <div id="npLeadCampos">
           <input id="npPropLeadNome" placeholder="Nome do lead" />
           <div style="display:flex;gap:8px;">
-            <input id="npPropLeadTelefone" placeholder="Telefone" style="flex:1;" />
+            <input id="npPropLeadTelefone" placeholder="Telefone" style="flex:1;" oninput="mascaraTelefone(this)" />
             <input id="npPropLeadEmail" placeholder="E-mail" style="flex:1;" />
           </div>
         </div>
@@ -1153,11 +1163,7 @@
     <section id="view-conteudo" class="hidden">
       <h1>Conteúdo</h1>
 
-      <div class="chip-select" style="margin-bottom:24px;">
-        <button type="button" class="chip ct-tab on" data-tab="planner" onclick="trocarAbaConteudo('planner')">Planner</button>
-        <button type="button" class="chip ct-tab" data-tab="roteiros" onclick="trocarAbaConteudo('roteiros')">Roteiros de vídeo</button>
-        <button type="button" class="chip ct-tab" data-tab="referencias" onclick="trocarAbaConteudo('referencias')">Referências</button>
-      </div>
+      <!-- 4.9 — as abas Planner / Roteiros / Referências ficam só no menu lateral. -->
 
       <!-- Aba: Planner (calendário + quadro; montado por renderPlanner) -->
       <div id="cttab-planner" class="ct-tabcontent">
@@ -1220,10 +1226,12 @@
         </div>
         <form id="formNovaIdeia" class="form-box hidden" style="max-width:420px;" onsubmit="criarIdeia(event)">
           <input id="idTitulo" placeholder="Título / nome da referência (opcional)" />
+          <input id="idLink" placeholder="Link (opcional)" />
+          <input id="idTag" placeholder="Tag (ex: fachada, iluminação)" />
           <select id="idRede"><option value="">Sem rede vinculada</option></select>
           <textarea id="idNota" placeholder="Nota (opcional)" rows="2" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
           <label class="mono" style="font-size:12px;text-transform:uppercase;color:var(--graphite);">Imagem (print, referência)</label>
-          <input id="idImagem" type="file" accept="image/*" required style="margin-bottom:10px;" />
+          <input id="idImagem" type="file" accept="image/*" style="margin-bottom:10px;" />
           <div class="form-actions">
             <button type="submit" class="btn">Salvar</button>
             <button type="button" class="btn-ghost" onclick="toggleForm('formNovaIdeia', false)">Cancelar</button>
@@ -1248,12 +1256,7 @@
         </div>
       </div>
 
-      <div class="chip-select" style="margin-bottom:24px;">
-        <button type="button" class="chip fin-tab on" data-tab="visao" onclick="trocarAbaFinanceiro('visao')">Visão geral</button>
-        <button type="button" class="chip fin-tab" data-tab="receber" onclick="trocarAbaFinanceiro('receber')">Entradas</button>
-        <button type="button" class="chip fin-tab" data-tab="despesas" onclick="trocarAbaFinanceiro('despesas')">Despesas</button>
-        <button type="button" class="chip fin-tab" data-tab="projetos" onclick="trocarAbaFinanceiro('projetos')">Por projeto</button>
-      </div>
+      <!-- 4.9 — as abas do Financeiro ficam só no menu lateral. -->
 
       <!-- Aba: Visão geral -->
       <div id="fintab-visao" class="fin-tabcontent">
@@ -1290,6 +1293,12 @@
       <!-- Aba: Entradas (honorários de projeto + comissões RT juntos) -->
       <div id="fintab-receber" class="fin-tabcontent hidden">
         <div class="grid cards4" id="financeiroResumo" style="margin-bottom:16px;"></div>
+
+        <div class="chip-select" id="filtroStatusEntrada" style="margin-bottom:10px;">
+          <button type="button" class="chip on" data-status="a_receber" onclick="filtrarStatusEntrada('a_receber')">A receber</button>
+          <button type="button" class="chip" data-status="recebido" onclick="filtrarStatusEntrada('recebido')">Recebido</button>
+          <button type="button" class="chip" data-status="todas" onclick="filtrarStatusEntrada('todas')">Todas</button>
+        </div>
 
         <div class="chip-select" id="filtroTipoEntrada" style="margin-bottom:20px;">
           <button type="button" class="chip on" data-tipo="todas" onclick="filtrarTipoEntrada('todas')">Todas</button>
@@ -1409,9 +1418,10 @@
         <input id="fnCategoria" placeholder="Categoria (ex: Marcenaria, Iluminação)" />
         <input id="fnContato" placeholder="Pessoa de contato" />
         <div style="display:flex;gap:10px;">
-          <input id="fnTelefone" placeholder="Telefone" style="flex:1;" />
+          <input id="fnTelefone" placeholder="Telefone" style="flex:1;" oninput="mascaraTelefone(this)" />
           <input id="fnEmail" placeholder="E-mail" style="flex:1;" />
         </div>
+        <textarea id="fnObs" rows="2" placeholder="Observação da avaliação (ex: entrega no prazo, acabamento bom)" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px;"></textarea>
         <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);display:block;margin:10px 0 4px;">Avaliação (opcional)</label>
         <div id="fnEstrelas" class="estrelas-picker"></div>
         <input type="hidden" id="fnAvaliacao" value="" />
@@ -1420,6 +1430,10 @@
           <button type="button" class="btn-ghost" onclick="toggleForm('formFornecedor', false)">Cancelar</button>
         </div>
       </form>
+      <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+        <input id="fnBusca" placeholder="Buscar fornecedor..." style="flex:1;min-width:180px;" oninput="filtrarFornecedores()" />
+        <select id="fnFiltroCategoria" style="flex:1;min-width:180px;" onchange="filtrarFornecedores()"><option value="">Todas as categorias</option></select>
+      </div>
       <div class="grid" style="grid-template-columns:repeat(3,1fr);" id="gridFornecedores"></div>
     </section>
 
@@ -1495,7 +1509,7 @@
           <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
             <div style="flex:1;min-width:150px;">
               <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Telefone / WhatsApp</label>
-              <input id="cfTelefone" style="width:100%;" />
+              <input id="cfTelefone" style="width:100%;" oninput="mascaraTelefone(this)" />
             </div>
             <div style="flex:1;min-width:150px;">
               <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">E-mail</label>
@@ -1646,27 +1660,24 @@
               <button type="button" class="btn-ghost" onclick="toggleForm('formEquipe', false)">Cancelar</button>
             </div>
           </form>
+          <p id="resumoSamiEquipe" class="muted" style="font-size:13px;margin:0 0 12px;"></p>
           <div class="card" style="padding:0;">
             <table>
-              <thead><tr><th>Nome / Função</th><th>Tarefas concl.</th><th>Tempo total</th><th>Status</th><th></th></tr></thead>
+              <thead><tr><th>Nome / Função</th><th>Status</th><th></th></tr></thead>
               <tbody id="tabelaEquipe"></tbody>
             </table>
           </div>
         </div>
-        <div class="chartbox">
-          <p class="label">Horas registradas por pessoa</p>
-          <canvas id="chartEquipe" height="200"></canvas>
-        </div>
       </div>
 
       <div style="margin-top:24px;">
-        <p class="label" style="margin-bottom:10px;">Horas por projeto (com quem)</p>
+        <p class="label" style="margin-bottom:10px;">Horas por projeto — SAMI</p>
         <div class="chartbox" style="margin-bottom:16px;">
           <canvas id="chartHorasProjeto" height="220"></canvas>
         </div>
         <div class="card" style="padding:0;">
           <table>
-            <thead><tr><th>Projeto</th><th>Pessoa</th><th>Horas</th></tr></thead>
+            <thead><tr><th>Projeto</th><th>Horas</th></tr></thead>
             <tbody id="tabelaHorasProjeto"></tbody>
           </table>
         </div>

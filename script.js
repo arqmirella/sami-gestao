@@ -47,6 +47,15 @@ function ensureChartJs(){
 
 function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmtMoeda(v){ return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+// 4.14 — padrão de telefone no sistema: (11) 99266-2826 / (11) 3266-2826.
+function formatarTelefoneBR(valor){
+  const d = String(valor||'').replace(/\D/g,'').slice(0,11);
+  if(d.length <= 2) return d.length ? `(${d}` : '';
+  if(d.length <= 6) return `(${d.slice(0,2)}) ${d.slice(2)}`;
+  if(d.length <= 10) return `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}`;
+  return `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}`;
+}
+function mascaraTelefone(el){ el.value = formatarTelefoneBR(el.value); }
 
 /* Verifica se uma operação do Supabase deu erro; se deu, avisa na tela e retorna true. */
 function checarErro(resultado, contexto){
@@ -103,15 +112,15 @@ function cidadeDocumento(){
 const CSS_DOCUMENTO = `
 @page{size:A4;margin:16mm 18mm 24mm;}
 *{box-sizing:border-box;}
-body{margin:0;background:#fff;color:#2d2823;font-family:Inter,Arial,sans-serif;font-size:13.5px;line-height:1.6;}
-.folha{max-width:780px;margin:0 auto;padding:34px 44px 40px;}
+body{margin:0;background:#fff;color:#2d2823;font-family:Inter,Arial,sans-serif;font-size:14px;line-height:1.75;}
+.folha{max-width:780px;min-height:1000px;margin:0 auto;padding:44px 48px 48px;display:flex;flex-direction:column;}
 .timbre{width:100%;border-collapse:collapse;border-bottom:1.5px solid #211C18;}
-.timbre td{padding:0 0 10px;vertical-align:bottom;}
-.timbre img{height:46px;max-width:200px;object-fit:contain;display:block;}
+.timbre td{padding:0 0 12px;vertical-align:bottom;}
+.timbre img{height:56px;max-width:220px;object-fit:contain;display:block;}
 .timbre .dados{text-align:right;font-family:'IBM Plex Mono',Consolas,monospace;font-size:10px;line-height:1.55;color:#5C554C;}
-h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;color:#C1602E;margin:26px 0 6px;line-height:1.2;}
-h2{font-family:'IBM Plex Mono',Consolas,monospace;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#211C18;margin:24px 0 6px;}
-p{margin:0 0 9px;}
+h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;color:#C1602E;margin:30px 0 10px;line-height:1.25;}
+h2{font-family:'IBM Plex Mono',Consolas,monospace;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#211C18;margin:28px 0 8px;}
+p{margin:0 0 12px;}
 table{width:100%;border-collapse:collapse;}
 td{padding:5px 0;vertical-align:top;border-bottom:.5px solid #E3DACD;}
 .assinatura{margin:70px auto 0;width:62%;border-top:.8px solid #211C18;padding-top:6px;text-align:center;font-size:12px;line-height:1.45;color:#5C554C;}
@@ -135,7 +144,7 @@ function timbreDocumentoHTML(){
   const nome = c.nome_escritorio || 'SAMI Arquitetura';
   const linhas = [
     `${esc(cidadeDocumento())}, ${dataExtensoDocumento()}`,
-    [esc(nome), c.escritorio_cnpj ? `CNPJ ${esc(c.escritorio_cnpj)}` : ''].filter(Boolean).join(' · '),
+    esc(nome),
     c.escritorio_endereco ? esc(c.escritorio_endereco) : '',
     [c.escritorio_telefone, c.escritorio_email, c.escritorio_site].filter(Boolean).map(esc).join(' · '),
   ].filter(Boolean);
@@ -151,11 +160,11 @@ function rodapeDocumentoHTML(nomeDoc){
     <td>Gerado em ${new Date().toLocaleDateString('pt-BR')}</td>
   </tr></table>`;
 }
-/* Linha de assinatura do escritório (nome, CNPJ e quem assina, como está nas configurações) */
+/* Linha de assinatura do escritório (nome e quem assina, como está nas configurações; sem CNPJ, que o escritório ainda não tem) */
 function assinaturaEscritorioHTML(){
   const c = configSistema || {};
   const quem = String(c.escritorio_responsaveis || '').split('\n').map(x => x.trim()).filter(Boolean);
-  return `<div class="assinatura">${esc(c.nome_escritorio || 'SAMI Arquitetura')}${c.escritorio_cnpj ? `<br>CNPJ ${esc(c.escritorio_cnpj)}` : ''}${quem.length ? `<br>${quem.map(esc).join(' · ')}` : ''}</div>`;
+  return `<div class="assinatura">${esc(c.nome_escritorio || 'SAMI Arquitetura')}${quem.length ? `<br>${quem.map(esc).join(' · ')}` : ''}</div>`;
 }
 /* Monta a página completa de um documento. `tituloJanela` já vem pronto (com esc);
    `css` são regras específicas do documento, aplicadas depois das padrão. */
@@ -206,9 +215,29 @@ async function handleLogin(e){
   const senha = document.getElementById('loginSenha').value;
   const erroEl = document.getElementById('loginErro');
   erroEl.textContent = '';
+  erroEl.style.color = '';
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   if(error){ erroEl.textContent = 'E-mail ou senha incorretos.'; return; }
   showApp();
+}
+
+// 4.12 — mostrar/ocultar a senha no login.
+function alternarMostrarSenhaLogin(btn){
+  const el = document.getElementById('loginSenha');
+  const mostrar = el.type === 'password';
+  el.type = mostrar ? 'text' : 'password';
+  if(btn){ btn.textContent = mostrar ? '🙈' : '👁'; btn.title = mostrar ? 'Ocultar senha' : 'Mostrar senha'; }
+}
+
+// 4.12 — enviar link de redefinição de senha para o e-mail digitado.
+async function esqueciSenha(){
+  const erroEl = document.getElementById('loginErro');
+  const email = document.getElementById('loginEmail').value.trim();
+  if(!email){ erroEl.style.color = ''; erroEl.textContent = 'Digite seu e-mail acima para receber o link.'; return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
+  if(error){ erroEl.style.color = ''; erroEl.textContent = 'Não consegui enviar o link. Confira o e-mail e tente de novo.'; return; }
+  erroEl.style.color = 'var(--sage)';
+  erroEl.textContent = `Enviamos um link para redefinir a senha para ${email}.`;
 }
 
 async function handleLogout(){
@@ -305,7 +334,6 @@ function acaoRapida(view, formId){
 function trocarAbaProjetosModulo(tab){
   marcarSubmenuAtivo('projetos', tab);
   document.querySelectorAll('.pj-tabcontent').forEach(el => el.classList.toggle('hidden', el.id !== 'pjtab-'+tab));
-  document.querySelectorAll('.pj-tab').forEach(btn => btn.classList.toggle('on', btn.dataset.tab===tab));
   if(tab==='dashboard'){ loadDashboardProjetos(); loadProjetos(); }
   if(tab==='tarefas') loadTarefas();
   if(tab==='cronograma') loadCronograma();
@@ -491,7 +519,9 @@ async function renderResumoEIndicadores(tarefas, compromissos){
     ? 'Nenhum prazo nem compromisso pra hoje. Bom momento pra adiantar o que vem pela frente.'
     : 'Hoje você tem ' + (partes.length === 1 ? partes[0] : partes.slice(0,-1).join(', ') + ' e ' + partes[partes.length-1]) + '.';
 
-  const fmtCompacto = v => v >= 1000 ? `R$ ${Math.round(v/1000)}k` : fmtMoeda(v);
+  // 4.11 — valor recebido no mês: exato, mas oculto por padrão, com
+  // botão para mostrar/ocultar (para foto do sistema não expor o valor).
+  const mostrarRecebido = localStorage.getItem('sami_mostrar_recebido') === '1';
   document.getElementById('indicadoresInicio').innerHTML = `
     <div class="ind" onclick="navigate('projetos')">
       <span class="ind-num">${(projetosAtivos||[]).length}</span>
@@ -506,9 +536,20 @@ async function renderResumoEIndicadores(tarefas, compromissos){
       <span class="ind-txt">vencendo<br>em ${DIAS_ALERTA_PRAZO} dias</span>
     </div>
     <div class="ind ok" onclick="navigate('financeiro')">
-      <span class="ind-num">${fmtCompacto(recebidoMes)}</span>
+      <span class="ind-num" id="valorRecebidoMes" data-valor="${fmtMoeda(recebidoMes)}">${mostrarRecebido ? fmtMoeda(recebidoMes) : 'R$ ••••••'}</span>
       <span class="ind-txt">recebido<br>neste mês</span>
+      <button type="button" class="btn-ghost" style="font-size:14px;padding:2px 6px;margin-top:4px;" title="${mostrarRecebido ? 'Ocultar valor' : 'Mostrar valor'}" onclick="event.stopPropagation(); alternarMostrarRecebido()">${mostrarRecebido ? '🙈' : '👁'}</button>
     </div>`;
+}
+
+// 4.11 — mostrar/ocultar o valor recebido no mês, no Início.
+function alternarMostrarRecebido(){
+  const mostrar = localStorage.getItem('sami_mostrar_recebido') !== '1';
+  localStorage.setItem('sami_mostrar_recebido', mostrar ? '1' : '0');
+  const el = document.getElementById('valorRecebidoMes');
+  if(el) el.textContent = mostrar ? el.dataset.valor : 'R$ ••••••';
+  const btn = el?.parentElement?.querySelector('button');
+  if(btn){ btn.textContent = mostrar ? '🙈' : '👁'; btn.title = mostrar ? 'Ocultar valor' : 'Mostrar valor'; }
 }
 
 let abaFocoAtual = 'hoje';
@@ -860,14 +901,22 @@ async function criarProjeto(e){
 
   const capaUrl = await uploadFotoProjeto(arquivoFoto);
 
+  const localizacao = document.getElementById('npLocalizacao')?.value.trim() || null;
+  const valorContrato = document.getElementById('npValorContrato')?.value.trim() ? parseValorBR(document.getElementById('npValorContrato').value) : null;
   const resultado = await sb.from('projetos').insert({
     nome,
     cliente_id: clienteId || null,
+    localizacao,
     data_prevista: dataPrevista || null,
     capa_url: capaUrl || null,
   }).select('id').single();
   if(checarErro(resultado, 'criar projeto')) return;
   const { data } = resultado;
+  // 4.2 — valor do contrato (coluna nova, ver valor-contrato-projeto.sql).
+  // Salva separado e sem travar a criação se o SQL ainda não foi rodado.
+  if(data && valorContrato && !isNaN(valorContrato) && valorContrato > 0){
+    await sb.from('projetos').update({ valor_contrato: valorContrato }).eq('id', data.id);
+  }
 
   if(data && modeloOrigemId){
     await duplicarEstruturaProjeto(modeloOrigemId, data.id);
@@ -925,6 +974,7 @@ function montarFaixaDados(projeto){
   return `<div class="pd-dados">
       ${cel('Cliente', cliente ? esc(cliente) : '')}
       ${cel('Localização', projeto.localizacao ? esc(projeto.localizacao) : '')}
+      ${cel('Valor do contrato', projeto.valor_contrato ? fmtMoeda(projeto.valor_contrato) : '')}
       ${cel('Início da obra', projeto.data_inicio_obra ? fmtDataBR(projeto.data_inicio_obra) : '')}
     </div>
     <button type="button" class="pd-dados-editar" onclick="trocarAbaProjeto('dados')">Editar dados</button>`;
@@ -980,7 +1030,7 @@ function montarLinhaDoTempo(etapas, ctx){
         </div>
         <div class="bar"><div style="width:${pct}%"></div></div>
         <div class="tl-caixa-linha">${prazoTxt || '<span class="muted">Sem data de entrega</span>'}</div>
-        ${et.status === 'em_andamento' ? `<div class="tl-caixa-acoes"><button type="button" class="btn-contorno" onclick="concluirEtapaDaLinhaDoTempo('${et.id}')">✓ Concluir etapa</button></div>` : ''}
+        ${et.status === 'em_andamento' ? `<div class="tl-caixa-acoes">${dela.length && pct === 100 ? '<p style="margin:0 0 8px;font-size:12.5px;color:var(--sage);font-weight:600;">Todas as tarefas feitas. Pode concluir a etapa.</p>' : ''}<button type="button" class="${dela.length && pct === 100 ? 'btn' : 'btn-contorno'}" onclick="concluirEtapaDaLinhaDoTempo('${et.id}')">✓ Concluir etapa</button></div>` : ''}
       </div>`;
     }
 
@@ -1135,6 +1185,9 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
   });
   window._tempoTotalPorEtapa = totalPorEtapa;
   window._equipeAtiva = equipe || []; // usado pelo cronômetro por etapa (quem pode "iniciar")
+  // 4.8 — responsável das pendências da visita.
+  const selPendResp = document.getElementById('vsPendResp');
+  if(selPendResp) selPendResp.innerHTML = '<option value="">Responsável pelas pendências</option>' + (equipe||[]).map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
 
   document.getElementById('pdCliente').textContent = projeto.clientes?.nome_completo || projeto.cliente || '';
   document.getElementById('pdNome').textContent = projeto.nome;
@@ -1312,17 +1365,25 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
 
   /* ---- Rentabilidade (recolhida; o resumo aparece na linha de cima) ---- */
   if(rentabilidade){
+    // 4.4 — custo de horas zerado não é custo zero: é custo não calculado.
+    // Sem custo por hora em Equipe, o lucro não dá para calcular e não
+    // deve aparecer igual ao recebido.
+    const custoCalculado = Number(rentabilidade.custo_horas) > 0;
     const lucro = Number(rentabilidade.recebido) - Number(rentabilidade.despesas) - Number(rentabilidade.custo_horas);
-    document.getElementById('rentResumo').innerHTML = `<span style="color:${lucro>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(lucro)}</span>`;
+    document.getElementById('rentResumo').innerHTML = custoCalculado
+      ? `<span style="color:${lucro>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(lucro)}</span>`
+      : '<span>—</span>';
     document.getElementById('cardRentabilidade').innerHTML = `
       <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="color:var(--graphite);">Recebido</span><span>${fmtMoeda(rentabilidade.recebido)}</span></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="color:var(--graphite);">Despesas do projeto</span><span>− ${fmtMoeda(rentabilidade.despesas)}</span></div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:10px;"><span style="color:var(--graphite);">Custo de horas</span><span>− ${fmtMoeda(rentabilidade.custo_horas)}</span></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:10px;"><span style="color:var(--graphite);">Custo de horas</span><span>${custoCalculado ? `− ${fmtMoeda(rentabilidade.custo_horas)}` : 'não calculado'}</span></div>
       <div style="display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px;">
         <span style="font-weight:600;">Lucro estimado</span>
-        <span style="font-weight:600;color:${lucro>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(lucro)}</span>
+        <span style="font-weight:600;color:${custoCalculado && lucro>=0?CORES.pago:CORES.atrasado};">${custoCalculado ? fmtMoeda(lucro) : '—'}</span>
       </div>
-      <p class="muted" style="font-size:12px;margin:10px 0 0;">Só conta parcelas e despesas já marcadas como pagas, e horas registradas no cronômetro. Cadastre o "custo por hora" de cada pessoa em Equipe pra esse número ficar mais preciso.</p>
+      <p class="muted" style="font-size:12px;margin:10px 0 0;">${custoCalculado
+        ? 'Só conta parcelas e despesas já marcadas como pagas, e horas registradas no cronômetro. Cadastre o "custo por hora" de cada pessoa em Equipe pra esse número ficar mais preciso.'
+        : 'Sem o custo por hora cadastrado em Equipe, o lucro não dá para calcular. Cadastre o custo por hora de cada pessoa para ver o lucro estimado.'}</p>
     `;
   } else {
     document.getElementById('rentResumo').textContent = '';
@@ -1350,6 +1411,7 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
         </div>
         ${v.participantes ? `<p style="font-size:12px;color:var(--graphite);margin:4px 0;">Participantes: ${esc(v.participantes)}</p>` : ''}
         ${v.assuntos ? `<p style="font-size:13px;margin:6px 0;">${esc(v.assuntos)}</p>` : ''}
+        ${v.link_fotos ? `<p style="font-size:12.5px;margin:6px 0 0;"><a href="${esc(v.link_fotos)}" target="_blank" rel="noopener">Ver fotos da visita</a></p>` : ''}
         <div style="display:flex;gap:8px;margin-top:8px;">
           <button class="pill" style="color:${v.feito?'var(--sage)':'var(--graphite)'};border-color:${v.feito?'var(--sage)':'var(--line)'};" onclick="alternarVisitaFlag('${v.id}','feito',${v.feito})">${v.feito?'Feito':'Marcar feito'}</button>
           <button class="pill" style="color:${v.enviado?'var(--sage)':'var(--graphite)'};border-color:${v.enviado?'var(--sage)':'var(--line)'};" onclick="alternarVisitaFlag('${v.id}','enviado',${v.enviado})">${v.enviado?'Enviado ao cliente':'Marcar enviado'}</button>
@@ -1382,6 +1444,7 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
     ? `<div class="proj-thumb" style="background-image:url('${esc(projeto.capa_url)}');width:180px;margin-bottom:8px;"></div>`
     : '<p class="muted" style="font-size:13px;margin-bottom:8px;">Nenhuma foto de capa ainda.</p>';
   document.getElementById('doLocalizacao').value = projeto.localizacao || '';
+  document.getElementById('doValorContrato').value = projeto.valor_contrato ? fmtMoeda(projeto.valor_contrato) : '';
   document.getElementById('doDataInicio').value = projeto.data_inicio_obra || '';
   document.getElementById('doArquiteta').value = projeto.arquiteta_responsavel || '';
   document.getElementById('doEmpresa').value = projeto.empresa_engenharia || '';
@@ -1434,6 +1497,9 @@ function renderPortalCliente(projeto){
 }
 
 async function gerarLinkPortal(){
+  // 3.1 — gerar novo link desativa o link atual; pedir confirmação quando já houver um.
+  const temLinkAtual = !!document.querySelector('#portalClienteStatus input');
+  if(temLinkAtual && !confirm('Isso desativa o link atual — quem tiver ele não conseguirá mais acessar. Gerar um novo link?')) return;
   const token = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
   const resultado = await sb.from('projetos').update({ portal_token: token }).eq('id', projetoAtualId);
   if(checarErro(resultado, 'gerar link do portal')) return;
@@ -1527,20 +1593,27 @@ async function marcarTermoAssinado(id){
   if(checarErro(r, 'marcar termo assinado')) return;
   loadProjetoDetalhe(projetoAtualId);
 }
-function abrirTermoEtapa(etapaId){
-  sb.from('etapas').select('*').eq('id', etapaId).single().then(({data: et}) => {
-    if(!et) return;
-    const janela = window.open('', '_blank');
-    janela.document.write(docHTML(`Termo de Entrega e Aprovação — ${esc(et.nome)}`, `      <h1>Termo de Entrega e Aprovação de Etapa</h1>
+async function abrirTermoEtapa(etapaId){
+  const { data: et } = await sb.from('etapas').select('*').eq('id', etapaId).single();
+  if(!et) return;
+  const base = await dadosBaseParaTermo();
+  const { data: tarefasEtapa } = await sb.from('tarefas').select('titulo').eq('etapa_id', etapaId).eq('status','concluida').order('criado_em');
+  const entregas = (tarefasEtapa||[]).map(t => t.titulo);
+  const dataEntrega = et.data_fim ? fmtDataBR(et.data_fim) : new Date().toLocaleDateString('pt-BR');
+  const janela = window.open('', '_blank');
+  janela.document.write(docHTML(`Termo de Entrega e Aprovação — ${esc(et.nome)}`, `      <h1>Termo de Entrega e Aprovação de Etapa</h1>
       <p><strong>Projeto:</strong> ${esc(dadosProjetoAtual?.nome||'')}</p>
       <p><strong>Etapa:</strong> ${esc(et.nome)}</p>
+      <p><strong>Contrato nº:</strong> ${esc(base.numero || '____')} &nbsp;·&nbsp; <strong>Cliente:</strong> ${esc(base.clienteNome || dadosProjetoAtual?.clientes?.nome_completo || '')} &nbsp;·&nbsp; <strong>CPF:</strong> ${esc(base.clienteCpf || '____')}</p>
       <p>Declaro, para os devidos fins, que a etapa acima foi apresentada e entregue pela SAMI Arquitetura, e que o(a) cliente teve a oportunidade de revisar e aprovar o conteúdo apresentado nesta fase do projeto.</p>
+      ${entregas.length ? `<h2>Entregue nesta etapa</h2><ul>${entregas.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       <p>Este documento formaliza a aprovação da etapa citada, servindo como registro de anuência para prosseguimento do projeto.</p>
-      <div class="assinatura">Assinatura do cliente — ${new Date().toLocaleDateString('pt-BR')}</div>
-      
-    `, `p{font-size:14px;}.assinatura{margin-top:80px;border-top:1px solid #999;width:320px;padding-top:8px;font-size:13px;}`));
-    janela.document.close();
-  });
+      <p style="margin-top:30px;">${esc(cidadeDocumento())}, ${dataEntrega}.</p>
+      <div class="assinatura">Assinatura do cliente<br>${esc(base.clienteNome || '')}</div>
+      ${assinaturaEscritorioHTML()}
+    `, `p{font-size:14px;text-align:justify;}li{font-size:14px;line-height:1.7;}
+.assinatura{margin-top:70px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;margin-left:auto;margin-right:auto;}`));
+  janela.document.close();
 }
 
 /* ================= QUADRO DE TAREFAS DO PROJETO (estilo Trello) =================
@@ -2501,14 +2574,35 @@ async function adicionarVisita(e){
   e.preventDefault();
   const data = document.getElementById('vsData').value;
   if(!data) return;
+  const linkFotos = document.getElementById('vsLinkFotos')?.value.trim() || null;
+  const pendencias = (document.getElementById('vsPendencias')?.value || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const pendResp = document.getElementById('vsPendResp')?.value || null;
+  const pendPrazo = document.getElementById('vsPendPrazo')?.value || null;
   const resultado = await sb.from('registros_visita').insert({
     projeto_id: projetoAtualId,
     data,
     local: document.getElementById('vsLocal').value.trim() || null,
     participantes: document.getElementById('vsParticipantes').value.trim() || null,
     assuntos: document.getElementById('vsAssuntos').value.trim() || null,
-  });
+  }).select('id').single();
   if(checarErro(resultado, 'registrar visita')) return;
+  // 4.8 — link das fotos, salvo separado para não travar se a coluna não existir.
+  if(resultado.data && linkFotos){
+    await sb.from('registros_visita').update({ link_fotos: linkFotos }).eq('id', resultado.data.id);
+  }
+  // 4.8 — cada pendência vira uma tarefa do projeto, em A fazer.
+  if(pendencias.length > 0){
+    const etapaAtual = (window._etapasProjeto||[]).find(et => et.status === 'em_andamento');
+    const s43 = await temSchema43();
+    for(const titulo of pendencias){
+      const nova = { projeto_id: projetoAtualId, titulo, status: 'pendente', etapa_id: etapaAtual?.id || null, prazo: pendPrazo };
+      if(s43) nova.observacao = `Pendência da visita de ${fmtDataBR(data)}`;
+      const rTarefa = await sb.from('tarefas').insert(nova).select('id').single();
+      if(rTarefa.data && pendResp){
+        await sb.from('tarefas_responsaveis').insert({ tarefa_id: rTarefa.data.id, equipe_id: pendResp });
+      }
+    }
+  }
   e.target.reset();
   loadProjetoDetalhe(projetoAtualId);
 }
@@ -2589,6 +2683,7 @@ function abrirRelatorio(id){
 async function salvarDadosObra(e){
   e.preventDefault();
   const arquivoFoto = document.getElementById('doFoto').files[0];
+  const valorContratoObra = document.getElementById('doValorContrato')?.value.trim() ? parseValorBR(document.getElementById('doValorContrato').value) : null;
   const atualizacao = {
     cliente_id: document.getElementById('doClienteId').value || null,
     localizacao: document.getElementById('doLocalizacao').value.trim() || null,
@@ -2603,6 +2698,10 @@ async function salvarDadosObra(e){
   }
   const r = await sb.from('projetos').update(atualizacao).eq('id', projetoAtualId);
   if(checarErro(r, 'salvar dados da obra')) return;
+  // 4.2 — valor do contrato, salvo separado para não travar se o SQL ainda não foi rodado.
+  if(valorContratoObra && !isNaN(valorContratoObra)){
+    await sb.from('projetos').update({ valor_contrato: valorContratoObra }).eq('id', projetoAtualId);
+  }
   loadProjetoDetalhe(projetoAtualId);
 }
 
@@ -3462,12 +3561,15 @@ let periodoFinanceiroAtual = 'mes';
 let abaFinanceiraAtual = 'visao';
 
 function trocarAbaFinanceiro(tab){
+  // 4.9 — "Comissões RT" do menu lateral abre Entradas filtrada em comissões;
+  // não existe aba própria de comissões na página.
+  const tabReal = tab==='comissoes' ? 'receber' : tab;
   marcarSubmenuAtivo('financeiro', tab);
-  abaFinanceiraAtual = tab;
-  document.querySelectorAll('.fin-tabcontent').forEach(el => el.classList.toggle('hidden', el.id !== 'fintab-'+tab));
-  document.querySelectorAll('.fin-tab').forEach(btn => btn.classList.toggle('on', btn.dataset.tab===tab));
+  abaFinanceiraAtual = tabReal;
+  document.querySelectorAll('.fin-tabcontent').forEach(el => el.classList.toggle('hidden', el.id !== 'fintab-'+tabReal));
   if(tab==='visao') loadFluxoCaixa();
   if(tab==='receber') loadEntradas();
+  if(tab==='comissoes'){ filtroTipoEntradaAtual = 'comissao'; document.querySelectorAll('#filtroTipoEntrada button').forEach(b => b.classList.toggle('on', b.dataset.tipo==='comissao')); loadEntradas(); }
   if(tab==='despesas') loadDespesas();
   if(tab==='projetos') loadFinanceiroPorProjeto();
 }
@@ -3621,10 +3723,18 @@ async function editarMetaMensal(){
 }
 
 let filtroTipoEntradaAtual = 'todas';
+// 4.6 — Entradas começa em "A receber": o menu "A receber" não mostra mais pago junto.
+let filtroStatusEntradaAtual = 'a_receber';
 
 function filtrarTipoEntrada(tipo){
   filtroTipoEntradaAtual = tipo;
   document.querySelectorAll('#filtroTipoEntrada button').forEach(b => b.classList.toggle('on', b.dataset.tipo===tipo));
+  renderEntradas();
+}
+
+function filtrarStatusEntrada(status){
+  filtroStatusEntradaAtual = status;
+  document.querySelectorAll('#filtroStatusEntrada button').forEach(b => b.classList.toggle('on', b.dataset.status===status));
   renderEntradas();
 }
 
@@ -3672,24 +3782,32 @@ async function loadEntradas(){
 function renderEntradas(){
   const todas = window._entradasTodas || [];
   const porTipo = filtroTipoEntradaAtual==='todas' ? todas : todas.filter(item => item.tipo===filtroTipoEntradaAtual);
-  const lista = filtrarPorPeriodo(porTipo, 'data');
+  // Resumo e gráficos usam tudo do período; a tabela usa o filtro de status.
+  const listaBase = filtrarPorPeriodo(porTipo, 'data');
+  const lista = filtroStatusEntradaAtual==='a_receber' ? listaBase.filter(i => i.status!=='pago')
+    : filtroStatusEntradaAtual==='recebido' ? listaBase.filter(i => i.status==='pago')
+    : listaBase;
 
   let recebido=0, pendente=0, atrasado=0;
-  lista.forEach(item => {
+  listaBase.forEach(item => {
     if(item.status==='pago') recebido += item.valor;
     else if(item.status==='atrasado') atrasado += item.valor;
     else pendente += item.valor;
   });
   const total = recebido+pendente+atrasado;
+  // 4.5 — total próprio de Comissões RT no período, separado dos honorários.
+  // Usa todas as entradas do período, mesmo quando o filtro de tipo está em Honorário.
+  const totalComissoes = filtrarPorPeriodo(todas, 'data').filter(i => i.tipo==='comissao').reduce((s, i) => s + i.valor, 0);
 
   document.getElementById('financeiroResumo').innerHTML = `
     <div class="card"><p class="label">Total no período</p><p style="font-size:18px;font-weight:600;">${fmtMoeda(total)}</p></div>
     <div class="card"><p class="label">Recebido</p><p style="font-size:18px;font-weight:600;color:${CORES.pago};">${fmtMoeda(recebido)}</p></div>
     <div class="card"><p class="label">Pendente</p><p style="font-size:18px;font-weight:600;color:${CORES.pendente};">${fmtMoeda(pendente)}</p></div>
-    <div class="card"><p class="label">Atrasado</p><p style="font-size:18px;font-weight:600;color:${CORES.atrasado};">${fmtMoeda(atrasado)}</p></div>`;
+    <div class="card"><p class="label">Atrasado</p><p style="font-size:18px;font-weight:600;color:${CORES.atrasado};">${fmtMoeda(atrasado)}</p></div>
+    <div class="card"><p class="label">Comissões RT</p><p style="font-size:18px;font-weight:600;">${fmtMoeda(totalComissoes)}</p></div>`;
 
   const meses = new Map();
-  lista.forEach(item => {
+  listaBase.forEach(item => {
     if(!item.data) return;
     const d = new Date(item.data+'T00:00:00');
     const chave = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
@@ -3773,26 +3891,62 @@ async function excluirParcelaGlobal(id){
 }
 
 /* ================= FORNECEDORES ================= */
+let filtroFornecedorTexto = '', filtroFornecedorCategoria = '';
 async function loadFornecedores(){
-  const { data: fornecedores } = await sb.from('fornecedores').select('id,nome,categoria,contato,telefone,email,avaliacao').order('nome');
+  const [{ data: fornecedores }, { data: orcamentos }] = await Promise.all([
+    sb.from('fornecedores').select('id,nome,categoria,contato,telefone,email,avaliacao,avaliacao_obs').order('nome'),
+    sb.from('orcamentos').select('fornecedor_id,projeto_id,criado_em').not('fornecedor_id','is',null),
+  ]);
   window._fornecedores = fornecedores || [];
+  // uso: quantos projetos distintos e último uso, pelos orçamentos
+  const uso = {};
+  (orcamentos||[]).forEach(o => {
+    const u = uso[o.fornecedor_id] || { projetos: new Set(), ultimo: null };
+    if(o.projeto_id) u.projetos.add(o.projeto_id);
+    if(o.criado_em && (!u.ultimo || o.criado_em > u.ultimo)) u.ultimo = o.criado_em;
+    uso[o.fornecedor_id] = u;
+  });
+  window._fornecedores.forEach(f => {
+    const u = uso[f.id];
+    f._usoProjetos = u ? u.projetos.size : 0;
+    f._ultimoUso = u && u.ultimo ? u.ultimo.slice(0,10) : null;
+  });
+  const selCat = document.getElementById('fnFiltroCategoria');
+  if(selCat){
+    const cats = [...new Set(window._fornecedores.map(f => f.categoria).filter(Boolean))].sort();
+    selCat.innerHTML = '<option value="">Todas as categorias</option>' + cats.map(c => `<option value="${esc(c)}" ${filtroFornecedorCategoria===c?'selected':''}>${esc(c)}</option>`).join('');
+  }
   renderEstrelasPicker('fnEstrelas', 'fnAvaliacao', 0);
+  renderFornecedores();
+}
+function filtrarFornecedores(){
+  filtroFornecedorTexto = (document.getElementById('fnBusca').value || '').toLowerCase();
+  filtroFornecedorCategoria = document.getElementById('fnFiltroCategoria').value || '';
+  renderFornecedores();
+}
+function renderFornecedores(){
   const cont = document.getElementById('gridFornecedores');
-  cont.innerHTML = window._fornecedores.length===0
-    ? '<p class="muted">Nenhum fornecedor cadastrado ainda.</p>'
-    : window._fornecedores.map(f => `
+  if(!cont) return;
+  const lista = (window._fornecedores||[]).filter(f =>
+    (!filtroFornecedorCategoria || f.categoria === filtroFornecedorCategoria) &&
+    (!filtroFornecedorTexto || [f.nome, f.categoria, f.contato].filter(Boolean).join(' ').toLowerCase().includes(filtroFornecedorTexto)));
+  cont.innerHTML = lista.length===0
+    ? '<p class="muted">Nenhum fornecedor encontrado.</p>'
+    : lista.map(f => `
       <div class="card">
         <div style="display:flex;justify-content:space-between;gap:8px;">
           <p style="font-weight:600;margin:0 0 2px;font-size:14px;">${esc(f.nome)}</p>
-          <button class="remove-link" onclick="excluirFornecedor('${f.id}')">remover</button>
+          <span style="display:flex;gap:10px;"><button class="edit-link" onclick="abrirEdicaoFornecedor('${f.id}')">editar</button><button class="remove-link" onclick="excluirFornecedor('${f.id}')">remover</button></span>
         </div>
         ${f.categoria ? `<p class="label" style="color:var(--terracotta);margin-bottom:8px;">${esc(f.categoria)}</p>` : ''}
         ${f.contato ? `<p style="font-size:13px;color:var(--graphite);margin:2px 0;">${esc(f.contato)}</p>` : ''}
-        ${f.telefone ? `<p style="font-size:13px;color:var(--graphite);margin:2px 0;">${esc(f.telefone)}</p>` : ''}
+        ${f.telefone ? `<p style="font-size:13px;color:var(--graphite);margin:2px 0;">${formatarTelefoneBR(f.telefone)}</p>` : ''}
         ${f.email ? `<p style="font-size:13px;color:var(--graphite);margin:2px 0;">${esc(f.email)}</p>` : ''}
+        ${f._usoProjetos ? `<p style="font-size:12px;color:var(--graphite);margin:6px 0 0;">Usado em ${f._usoProjetos} ${f._usoProjetos===1?'projeto':'projetos'}${f._ultimoUso ? ` · último uso ${fmtDataBR(f._ultimoUso)}` : ''}</p>` : ''}
         <div class="estrelas-picker" style="margin-top:8px;margin-bottom:0;">
           ${[1,2,3,4,5].map(n => `<button type="button" class="estrela-btn ${n<=(f.avaliacao||0)?'ativa':''}" onclick="avaliarFornecedor('${f.id}',${n})">★</button>`).join('')}
         </div>
+        ${f.avaliacao_obs ? `<p style="font-size:12.5px;color:var(--graphite);margin:6px 0 0;">Obs.: ${esc(f.avaliacao_obs)}</p>` : ''}
       </div>`).join('');
 }
 
@@ -3811,9 +3965,25 @@ function selecionarEstrela(idContainer, idInputOculto, valor){
 async function avaliarFornecedor(id, valor){
   const fornecedor = (window._fornecedores||[]).find(f => f.id===id);
   const novoValor = fornecedor && fornecedor.avaliacao===valor ? null : valor;
+  if(!confirm(`Avaliar ${fornecedor ? fornecedor.nome : 'este fornecedor'} com ${novoValor || 0} estrela(s)?`)) return;
   const r = await sb.from('fornecedores').update({ avaliacao: novoValor }).eq('id', id);
   if(checarErro(r, 'salvar avaliação')) return;
   loadFornecedores();
+}
+let _fornecedorEditandoId = null;
+function abrirEdicaoFornecedor(id){
+  const f = (window._fornecedores||[]).find(x => x.id===id);
+  if(!f) return;
+  _fornecedorEditandoId = id;
+  document.getElementById('fnNome').value = f.nome || '';
+  document.getElementById('fnCategoria').value = f.categoria || '';
+  document.getElementById('fnContato').value = f.contato || '';
+  document.getElementById('fnTelefone').value = f.telefone ? formatarTelefoneBR(f.telefone) : '';
+  document.getElementById('fnEmail').value = f.email || '';
+  document.getElementById('fnObs').value = f.avaliacao_obs || '';
+  renderEstrelasPicker('fnEstrelas', 'fnAvaliacao', f.avaliacao || 0);
+  toggleForm('formFornecedor', true);
+  document.getElementById('formFornecedor').scrollIntoView({ behavior:'smooth', block:'center' });
 }
 
 async function criarFornecedor(e){
@@ -3821,15 +3991,25 @@ async function criarFornecedor(e){
   const nome = document.getElementById('fnNome').value.trim();
   if(!nome) return;
   const avaliacao = document.getElementById('fnAvaliacao').value;
-  const resultado = await sb.from('fornecedores').insert({
+  const dados = {
     nome,
     categoria: document.getElementById('fnCategoria').value.trim() || null,
     contato: document.getElementById('fnContato').value.trim() || null,
-    telefone: document.getElementById('fnTelefone').value.trim() || null,
+    telefone: formatarTelefoneBR(document.getElementById('fnTelefone').value) || null,
     email: document.getElementById('fnEmail').value.trim() || null,
     avaliacao: avaliacao ? Number(avaliacao) : null,
-  });
-  if(checarErro(resultado, 'cadastrar fornecedor')) return;
+  };
+  const obs = document.getElementById('fnObs').value.trim() || null;
+  let resultado;
+  if(_fornecedorEditandoId){
+    resultado = await sb.from('fornecedores').update({ ...dados, avaliacao_obs: obs }).eq('id', _fornecedorEditandoId);
+    if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)) resultado = await sb.from('fornecedores').update(dados).eq('id', _fornecedorEditandoId);
+    _fornecedorEditandoId = null;
+  } else {
+    resultado = await sb.from('fornecedores').insert({ ...dados, avaliacao_obs: obs });
+    if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)) resultado = await sb.from('fornecedores').insert(dados);
+  }
+  if(checarErro(resultado, 'salvar fornecedor')) return;
   e.target.reset();
   renderEstrelasPicker('fnEstrelas', 'fnAvaliacao', 0);
   toggleForm('formFornecedor', false);
@@ -3903,33 +4083,27 @@ function fmtHoras(segundos){
 }
 
 async function loadEquipe(){
-  await ensureChartJs();
+  // 4.7 — produtividade resumida como SAMI, sem monitorar por pessoa.
+  // A tabela da equipe mostra só quem faz parte do escritório; o tempo
+  // e as tarefas concluídas aparecem somados como SAMI.
   const [{ data: equipe }, { data: produtividade }] = await Promise.all([
     sb.from('equipe').select('id,nome,funcao,ativo').order('nome'),
     sb.from('v_produtividade_equipe').select('equipe_id,nome,tarefas_com_registro,tempo_total_segundos,tarefas_concluidas'),
   ]);
-  const prodMap = new Map((produtividade||[]).map(p => [p.equipe_id, p]));
+  const totalSegSami = (produtividade||[]).reduce((s, p) => s + (p.tempo_total_segundos || 0), 0);
+  const totalConcluidasSami = (produtividade||[]).reduce((s, p) => s + (p.tarefas_concluidas || 0), 0);
+  const resumo = document.getElementById('resumoSamiEquipe');
+  if(resumo) resumo.innerHTML = `<b>SAMI</b> · ${fmtHoras(totalSegSami)} registrados · ${totalConcluidasSami} tarefas concluídas`;
 
   document.getElementById('tabelaEquipe').innerHTML = (equipe||[]).length===0
-    ? '<tr><td colspan="4" class="muted">Nenhuma pessoa cadastrada ainda.</td></tr>'
+    ? '<tr><td colspan="3" class="muted">Nenhuma pessoa cadastrada ainda.</td></tr>'
     : equipe.map(m => {
-      const p = prodMap.get(m.id);
       return `<tr>
         <td><p style="margin:0;">${esc(m.nome)}</p>${m.funcao?`<p style="margin:2px 0 0;font-size:12px;color:var(--graphite);">${esc(m.funcao)}</p>`:''}</td>
-        <td>${p?.tarefas_concluidas || 0}</td>
-        <td>${fmtHoras(p?.tempo_total_segundos || 0)}</td>
         <td><button class="pill" style="color:${m.ativo?'var(--sage)':'var(--graphite)'};border-color:${m.ativo?'var(--sage)':'var(--line)'};" onclick="alternarAtivoMembro('${m.id}', ${m.ativo})">${m.ativo?'Ativo':'Inativo'}</button></td>
         <td><button class="remove-link" onclick="excluirMembro('${m.id}','${esc(m.nome).replace(/'/g,"\\'")}')">excluir</button></td>
       </tr>`;
     }).join('');
-
-  const dadosGrafico = (produtividade||[]).filter(p => p.tempo_total_segundos>0).map(p => ({ nome:p.nome, horas: Math.round((p.tempo_total_segundos/3600)*10)/10 }));
-  if(charts.equipe) charts.equipe.destroy();
-  charts.equipe = new Chart(document.getElementById('chartEquipe'), {
-    type:'bar',
-    data:{ labels: dadosGrafico.map(d=>d.nome), datasets:[{ data: dadosGrafico.map(d=>d.horas), backgroundColor:'#C1602E' }]},
-    options:{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:{color:'#EFEAE1'}},y:{grid:{display:false}}}}
-  });
 
   await renderHorasPorProjeto();
 }
@@ -3937,35 +4111,26 @@ async function loadEquipe(){
 const CORES_PESSOA = ['#C1602E','#5C6E5A','#9C6B4F','#3E4A3E','#8B3A2B','#7A5C8E','#4A7A8C'];
 
 async function renderHorasPorProjeto(){
+  // 4.7 — horas por projeto somadas como SAMI, sem separar por pessoa.
   const { data: horas } = await sb.from('v_horas_projeto_pessoa').select('projeto_id,projeto_nome,equipe_id,equipe_nome,horas');
-  const registros = horas || [];
+  const porProjeto = new Map();
+  (horas||[]).forEach(r => porProjeto.set(r.projeto_nome, (porProjeto.get(r.projeto_nome)||0) + Number(r.horas||0)));
+  const registros = [...porProjeto.entries()].map(([projeto_nome, horasTotais]) => ({ projeto_nome, horas: horasTotais })).sort((a,b) => b.horas - a.horas);
 
   document.getElementById('tabelaHorasProjeto').innerHTML = registros.length===0
-    ? '<tr><td colspan="3" class="muted">Nenhum registro de cronômetro finalizado ainda.</td></tr>'
-    : registros.slice().sort((a,b) => b.horas - a.horas).map(r => `
-      <tr><td>${esc(r.projeto_nome)}</td><td>${esc(r.equipe_nome)}</td><td>${r.horas}h</td></tr>
+    ? '<tr><td colspan="2" class="muted">Nenhum registro de cronômetro finalizado ainda.</td></tr>'
+    : registros.map(r => `
+      <tr><td>${esc(r.projeto_nome)}</td><td>${r.horas}h</td></tr>
     `).join('');
-
-  const projetosUnicos = [...new Set(registros.map(r => r.projeto_nome))];
-  const pessoasUnicas = [...new Set(registros.map(r => r.equipe_nome))];
-
-  const datasets = pessoasUnicas.map((pessoa, i) => ({
-    label: pessoa,
-    data: projetosUnicos.map(proj => {
-      const reg = registros.find(r => r.projeto_nome===proj && r.equipe_nome===pessoa);
-      return reg ? reg.horas : 0;
-    }),
-    backgroundColor: CORES_PESSOA[i % CORES_PESSOA.length],
-  }));
 
   if(charts.horasProjeto) charts.horasProjeto.destroy();
   charts.horasProjeto = new Chart(document.getElementById('chartHorasProjeto'), {
     type: 'bar',
-    data: { labels: projetosUnicos, datasets },
+    data: { labels: registros.map(r => r.projeto_nome), datasets: [{ label: 'SAMI', data: registros.map(r => r.horas), backgroundColor: '#C1602E' }] },
     options: {
       indexAxis: 'y',
-      plugins: { legend: { position:'bottom', labels:{ font:{ size:11 } } } },
-      scales: { x: { stacked:true, grid:{ color:'#EFEAE1' } }, y: { stacked:true, grid:{ display:false } } }
+      plugins: { legend: { display: false } },
+      scales: { x: { grid:{ color:'#EFEAE1' } }, y: { grid:{ display:false } } }
     }
   });
 }
@@ -4020,12 +4185,12 @@ async function criarCliente(e){
     endereco_atual: v('clEndereco')||null,
     data_nascimento: document.getElementById('clNascimento').value || null,
     profissao: v('clProfissao')||null, estado_civil: v('clEstadoCivil')||null,
-    telefones: v('clTelefones')||null, email: v('clEmail')||null,
+    telefones: formatarTelefoneBR(v('clTelefones'))||null, email: v('clEmail')||null,
     forma_pagamento: v('clPagamento')||null,
     conjuge_nome: v('clConjugeNome')||null,
     conjuge_data_nascimento: document.getElementById('clConjugeNascimento').value || null,
     conjuge_profissao: v('clConjugeProfissao')||null,
-    conjuge_telefones: v('clConjugeTelefones')||null,
+    conjuge_telefones: formatarTelefoneBR(v('clConjugeTelefones'))||null,
     conjuge_email: v('clConjugeEmail')||null,
     obra_endereco: v('clObraEndereco')||null,
     zelador_nome: v('clZeladorNome')||null, zelador_contato: v('clZeladorContato')||null,
@@ -4137,7 +4302,8 @@ async function salvarEdicaoCliente(e){
   e.preventDefault();
   const atualizacao = {};
   CAMPOS_CLIENTE.forEach(f => {
-    const valor = document.getElementById(f.id).value.trim();
+    let valor = document.getElementById(f.id).value.trim();
+    if(f.campo === 'telefones' || f.campo === 'conjuge_telefones') valor = formatarTelefoneBR(valor);
     atualizacao[f.campo] = valor || null;
   });
   const resultado = await sb.from('clientes').update(atualizacao).eq('id', clienteAtualId);
@@ -4186,12 +4352,16 @@ const FORMATOS_CONTEUDO = {
 };
 
 async function loadConteudo(){
-  const [{ data: redes }, { data: posts }] = await Promise.all([
+  const [{ data: redes }, { data: posts }, { data: projetos }] = await Promise.all([
     sb.from('redes_sociais_config').select('id,nome,cor').order('nome'),
     sb.from('conteudo_posts').select('*, redes_sociais_config(nome,cor)').order('data', { ascending: true }),
+    sb.from('projetos').select('id,nome').order('nome'),
   ]);
   window._redesSociais = redes || [];
   window._conteudoPosts = posts || [];
+  const mapaProj = new Map((projetos||[]).map(p => [p.id, p.nome]));
+  window._conteudoPosts.forEach(p => { p._projetoNome = p.projeto_id ? (mapaProj.get(p.projeto_id) || '') : ''; });
+  window._projetosConteudo = projetos || [];
 
   // lista de redes da aba Referências
   const idRede = document.getElementById('idRede');
@@ -4240,6 +4410,7 @@ function pillFormatoConteudo(p, classe){
 
 function chipPostConteudo(p, mostrarRede){
   const st = STATUS_CONTEUDO[p.status] || STATUS_CONTEUDO.ideia;
+  const atrasado = p.status !== 'publicado' && String(p.data) < dataLocalISO();
   const rede = p.redes_sociais_config;
   const dir = (p.status === 'publicado' ? '<span class="pl-ok">✓</span>' : '') +
     (mostrarRede && rede ? `<i class="pl-rd" style="background:${esc(rede.cor)}" title="${esc(rede.nome)}"></i>` : '');
@@ -4249,15 +4420,20 @@ function chipPostConteudo(p, mostrarRede){
       onclick="event.stopPropagation();abrirPostConteudo('${p.id}')" title="${esc(p.titulo)} · ${st.n}">
     ${(fmt || dir) ? `<div class="pl-ptop">${fmt || '<span></span>'}<span class="pl-pr">${dir}</span></div>` : ''}
     <div class="pl-ptit">${esc(p.titulo)}</div>
+    ${atrasado ? '<div style="color:#8B3A2B;font-size:11px;font-weight:600;margin-top:2px;">Atrasado</div>' : ''}
+    ${p._projetoNome ? `<div style="font-size:11px;color:var(--graphite);margin-top:2px;">${esc(p._projetoNome)}</div>` : ''}
   </div>`;
 }
 
 function cartaoQuadroConteudo(p){
   const d = new Date(p.data + 'T00:00:00');
   const rede = p.redes_sociais_config;
+  const atrasado = p.status !== 'publicado' && String(p.data) < dataLocalISO();
   return `<div class="pl-card" draggable="true" ondragstart="plArrastar(event,'${p.id}')" ondragend="plFimArraste(event)" onclick="abrirPostConteudo('${p.id}')">
     <div class="pl-ctop"><span class="pl-data"><b>${DIAS_SEMANA_CURTO[d.getDay()]}</b> · ${p.data.slice(8,10)}/${p.data.slice(5,7)}</span>${pillFormatoConteudo(p, 'pl-pill')}</div>
     <div class="pl-ctit">${esc(p.titulo)}</div>
+    ${atrasado ? '<div style="color:#8B3A2B;font-size:11.5px;font-weight:600;">Atrasado</div>' : ''}
+    ${p._projetoNome ? `<div class="pl-meta">${esc(p._projetoNome)}</div>` : ''}
     ${rede ? `<div class="pl-meta"><span class="pl-dot" style="background:${esc(rede.cor)}"></span>${esc(rede.nome)}</div>` : ''}
   </div>`;
 }
@@ -4437,11 +4613,14 @@ async function abrirPostConteudo(id, dataInicial, statusInicial){
     data = (h.getFullYear() === mesRefConteudo.getFullYear() && h.getMonth() === mesRefConteudo.getMonth())
       ? dataLocalISO(h) : dataLocalISO(mesRefConteudo);
   }
+  const pre = (!p && window._postPrefill) ? window._postPrefill : null;
+  window._postPrefill = null;
   _plEdit = {
     id: p ? p.id : null,
     formato: p ? (p.formato || '') : '',
-    rede: p ? (p.rede_id || '') : (redeFiltroConteudo || (redes.length === 1 ? redes[0].id : '')),
+    rede: p ? (p.rede_id || '') : (pre?.rede_id || redeFiltroConteudo || (redes.length === 1 ? redes[0].id : '')),
     status: p ? (STATUS_CONTEUDO[p.status] ? p.status : 'ideia') : (statusInicial || 'ideia'),
+    projeto: p ? (p.projeto_id || '') : (pre?.projeto_id || ''),
   };
 
   const opcoesFormato = Object.entries(FORMATOS_CONTEUDO).map(([k, f]) =>
@@ -4455,7 +4634,7 @@ async function abrirPostConteudo(id, dataInicial, statusInicial){
   abrirModal(`
     <form onsubmit="salvarPostConteudo(event)" autocomplete="off">
       <div class="pl-mh">
-        <input id="plTitulo" class="pl-titulo" required maxlength="140" placeholder="Nome do post (ex: LC 04, Coleção Banheiros)" value="${p ? esc(p.titulo) : ''}" />
+        <input id="plTitulo" class="pl-titulo" required maxlength="140" placeholder="Nome do post (ex: LC 04, Coleção Banheiros)" value="${p ? esc(p.titulo) : (pre ? esc(pre.titulo||'') : '')}" />
         <button type="button" class="pl-x" onclick="fecharModalEditar()" aria-label="Fechar">×</button>
       </div>
       <div class="pl-l" style="margin-top:4px">Formato</div>
@@ -4464,12 +4643,14 @@ async function abrirPostConteudo(id, dataInicial, statusInicial){
         <div><div class="pl-l">Rede</div><div class="pl-opts" data-grupo="rede">${opcoesRede}</div></div>
         <div><div class="pl-l">Data <span id="plDiaSemana" class="pl-dsem"></span></div><input id="plData" class="pl-in" type="date" required value="${esc(data)}" oninput="plAtualizarDiaSemana()" /></div>
       </div>
+      <div class="pl-l">Projeto (opcional)</div>
+      <select id="plProjeto" class="pl-in"><option value="">Sem projeto vinculado</option>${(window._projetosConteudo||[]).map(pr => `<option value="${pr.id}" ${_plEdit.projeto===pr.id?'selected':''}>${esc(pr.nome)}</option>`).join('')}</select>
       <div class="pl-l">Etapa</div>
       <div class="pl-opts" data-grupo="status">${opcoesEtapa}</div>
       <div class="pl-l">Legenda <button type="button" class="pl-copiar" onclick="plCopiarLegenda()">copiar legenda + hashtags</button></div>
-      <textarea id="plLegenda" class="pl-ta" rows="4" placeholder="Texto do post">${p ? esc(p.legenda || '') : ''}</textarea>
+      <textarea id="plLegenda" class="pl-ta" rows="4" placeholder="Texto do post">${p ? esc(p.legenda || '') : (pre ? esc(pre.legenda||'') : '')}</textarea>
       <div class="pl-l">Hashtags</div>
-      <input id="plHashtags" class="pl-in" placeholder="#arquitetura #interiores" value="${p ? esc(p.hashtags || '') : ''}" />
+      <input id="plHashtags" class="pl-in" placeholder="#arquitetura #interiores" value="${p ? esc(p.hashtags || '') : (pre ? esc(pre.hashtags||'') : '')}" />
       <div class="pl-l">Link da arte (Canva, Drive…)</div>
       <input id="plLink" class="pl-in" type="url" placeholder="https://" value="${p ? esc(p.link_arte || '') : ''}" />
       <div class="pl-l">Observações <span class="pl-dsem">(só para a equipe)</span></div>
@@ -4522,6 +4703,7 @@ async function salvarPostConteudo(e){
     legenda: document.getElementById('plLegenda').value.trim() || null,
     hashtags: document.getElementById('plHashtags').value.trim() || null,
     link_arte: document.getElementById('plLink').value.trim() || null,
+    projeto_id: document.getElementById('plProjeto').value || null,
   };
   const gravar = (dados) => _plEdit.id
     ? sb.from('conteudo_posts').update(dados).eq('id', _plEdit.id)
@@ -4563,6 +4745,15 @@ async function excluirPostConteudo(){
 function novoPostRapidoConteudo(){
   navigate('conteudo');
   setTimeout(() => abrirPostConteudo(null), 200);
+}
+
+// Cria um post no Planner a partir de um roteiro pronto, levando título, legenda, hashtags, rede, projeto e data.
+function criarPostDeRoteiro(id){
+  const r = (window._roteiros||[]).find(x => x.id===id);
+  if(!r) return;
+  window._postPrefill = { titulo: r.titulo, legenda: r.legenda, hashtags: r.hashtags, rede_id: r.rede_id, projeto_id: r.projeto_id };
+  navigate('conteudo', { subaba: 'planner' });
+  setTimeout(() => abrirPostConteudo(null, r.data_prevista || null, 'ideia'), 200);
 }
 
 /* ---------- Redes e perfis ---------- */
@@ -4680,7 +4871,7 @@ async function uploadImagemIdeia(file){
 async function loadIdeias(){
   const { data: ideias } = await sb
     .from('conteudo_ideias')
-    .select('id,titulo,imagem_url,nota,rede_id,redes_sociais_config(nome,cor)')
+    .select('id,titulo,imagem_url,nota,rede_id,link_url,tag,redes_sociais_config(nome,cor)')
     .order('criado_em', { ascending: false });
   window._ideias = ideias || [];
 
@@ -4689,9 +4880,11 @@ async function loadIdeias(){
     ? '<p class="muted">Nenhuma referência salva ainda — adicione prints e ideias que encontrar por aí.</p>'
     : window._ideias.map(i => `
       <div class="card" style="padding:10px;">
-        <div class="proj-thumb" style="background-image:url('${esc(i.imagem_url)}');margin-bottom:8px;"></div>
+        ${i.imagem_url ? `<div class="proj-thumb" style="background-image:url('${esc(i.imagem_url)}');margin-bottom:8px;"></div>` : ''}
         ${i.titulo ? `<p style="font-size:13px;font-weight:500;margin:0 0 2px;">${esc(i.titulo)}</p>` : ''}
+        ${i.tag ? `<span class="badge clay" style="margin-bottom:4px;">${esc(i.tag)}</span>` : ''}
         ${i.redes_sociais_config ? `<span class="badge line" style="color:${i.redes_sociais_config.cor};margin-bottom:4px;">${esc(i.redes_sociais_config.nome)}</span>` : ''}
+        ${i.link_url ? `<p style="margin:4px 0;"><a href="${esc(i.link_url)}" target="_blank" rel="noopener" style="font-size:12.5px;color:var(--terracotta);">abrir link</a></p>` : ''}
         ${i.nota ? `<p style="font-size:12px;color:var(--graphite);margin:4px 0;">${esc(i.nota)}</p>` : ''}
         <button class="remove-link" onclick="excluirIdeia('${i.id}')">remover</button>
       </div>`).join('');
@@ -4700,17 +4893,22 @@ async function loadIdeias(){
 async function criarIdeia(e){
   e.preventDefault();
   const arquivo = document.getElementById('idImagem').files[0];
-  if(!arquivo){ alert('Escolha uma imagem primeiro.'); return; }
+  const titulo = document.getElementById('idTitulo').value.trim();
+  const link = document.getElementById('idLink').value.trim();
+  const nota = document.getElementById('idNota').value.trim();
+  if(!arquivo && !titulo && !link && !nota){ alert('Escreva um título, um link ou uma nota, ou escolha uma imagem.'); return; }
+  const imagemUrl = arquivo ? await uploadImagemIdeia(arquivo) : null;
+  if(arquivo && !imagemUrl) return;
 
-  const imagemUrl = await uploadImagemIdeia(arquivo);
-  if(!imagemUrl) return;
-
-  const resultado = await sb.from('conteudo_ideias').insert({
-    titulo: document.getElementById('idTitulo').value.trim() || null,
+  const base = {
+    titulo: titulo || null,
     rede_id: document.getElementById('idRede').value || null,
-    nota: document.getElementById('idNota').value.trim() || null,
+    nota: nota || null,
     imagem_url: imagemUrl,
-  });
+  };
+  const extras = { link_url: link || null, tag: document.getElementById('idTag').value.trim() || null };
+  let resultado = await sb.from('conteudo_ideias').insert({ ...base, ...extras });
+  if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)) resultado = await sb.from('conteudo_ideias').insert(base);
   if(checarErro(resultado, 'salvar ideia')) return;
   e.target.reset();
   toggleForm('formNovaIdeia', false);
@@ -6839,7 +7037,7 @@ function baixarContratoWord(id){
 async function imprimirRecibo(parcelaId){
   const { data: p } = await sb
     .from('financeiro_parcelas')
-    .select('descricao,valor,vencimento,data_pagamento,forma_pagamento,projetos(nome,clientes(nome_completo))')
+    .select('descricao,valor,vencimento,data_pagamento,forma_pagamento,projetos(nome,clientes(nome_completo,cpf))')
     .eq('id', parcelaId)
     .single();
   if(!p) return;
@@ -6854,7 +7052,8 @@ async function imprimirRecibo(parcelaId){
 
     <p>Recebi de <b>${esc(nomeCliente)}</b> a importância de:</p>
     <p class="valor-destaque">${fmtMoeda(p.valor)}<br><span style="font-size:13px;font-weight:400;">(${valorPorExtenso(p.valor)})</span></p>
-    <p>Referente a: <b>${esc(p.descricao || 'Parcela')}</b>${nomeProjeto ? ` — projeto ${esc(nomeProjeto)}` : ''}.</p>
+    <p>Referente a: <b>${esc(p.descricao || 'Parcela')}</b>${nomeProjeto ? ` — projeto ${esc(nomeProjeto)}` : ''}${p.vencimento ? ` · vencimento ${fmtDataBR(p.vencimento)}` : ''}.</p>
+    ${p.projetos?.clientes?.cpf ? `<p>CPF: ${esc(p.projetos.clientes.cpf)}</p>` : ''}
     ${p.forma_pagamento ? `<p>Forma de pagamento: ${esc(p.forma_pagamento)}.</p>` : ''}
     <p>Para maior clareza, firmamos o presente recibo, dando plena e total quitação do valor acima referido.</p>
 
@@ -6873,20 +7072,27 @@ async function gerarTermoFinal(){
   if(!dadosProjetoAtual) return;
   const p = dadosProjetoAtual;
   const nomeCliente = p.clientes?.nome_completo || p.cliente || '(cliente não vinculado)';
+  const base = await dadosBaseParaTermo();
   const hoje = new Date();
   const dataExtenso = `${String(hoje.getDate()).padStart(2,'0')} de ${MESES[hoje.getMonth()].toLowerCase()} de ${hoje.getFullYear()}`;
+  const itensEntrega = LISTA_ENTREGAS_PADRAO_FINALIZACAO.split('\n').map(i=>i.trim()).filter(Boolean);
 
   const janela = window.open('', '_blank');
-  janela.document.write(docHTML(`Termo de Aceite Final — ${esc(p.nome)}`, `    <h1>TERMO DE ACEITE FINAL DE PROJETO</h1>
-    <p><b>Projeto:</b> ${esc(p.nome)}</p>
-    <p><b>Cliente:</b> ${esc(nomeCliente)}</p>
-    <p>Declaramos, para os devidos fins, que o projeto acima identificado foi concluído e entregue pela SAMI Arquitetura em todas as suas etapas contratadas (Estudo Preliminar, Anteprojeto e Projeto Executivo), e que o(a) cliente teve a oportunidade de revisar, acompanhar e aprovar o conteúdo apresentado em cada uma dessas fases.</p>
-    <p>Este documento formaliza o encerramento do escopo de projeto contratado, servindo como registro de aceite e quitação das obrigações de entrega por parte da CONTRATADA, nos termos do contrato firmado entre as partes.</p>
+  janela.document.write(docHTML(`Termo de Aceite e Finalização — ${esc(p.nome)}`, `    <h1>TERMO DE ACEITE E FINALIZAÇÃO DE PROJETO</h1>
+    <p><strong>Projeto:</strong> ${esc(p.nome)}</p>
+    <p><strong>Contratante:</strong> ${esc(base.clienteNome || nomeCliente)}${base.clienteCpf ? ` · CPF ${esc(base.clienteCpf)}` : ''} &nbsp;·&nbsp; <strong>Contrato nº:</strong> ${esc(base.numero || '____')}</p>
+    <p>Conforme contrato nº ${esc(base.numero || '____')}${base.data ? `, datado em ${dataContratoExtenso(base.data)}` : ''} e demais solicitações aprovadas, as partes ${esc(base.clienteNome || nomeCliente)}, denominado(s) CONTRATANTE, e SAMI Arquitetura e Interiores, denominado simplesmente CONTRATADO, concordam que o projeto foi concluído com a execução e entrega de todas as fases e tarefas definidas no contrato.</p>
+    <p>O CONTRATANTE informa que, dando-se a finalização do projeto, recebeu todo o material, sendo ele:</p>
+    <ul>${itensEntrega.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>
+    <p>As partes declaram ainda estar cientes de que, tendo a entrega sido devidamente realizada, estão encerradas as atividades de projeto referentes a esse espaço, portanto não serão realizadas nenhum tipo de modificação dentro desse pacote de projeto. Caso sejam necessárias quaisquer alterações, será realizado novo contrato.</p>
+    <p>O contratante declara também estar ciente de que, não sendo a CONTRATADA contratada para gerenciar ou acompanhar diretamente a obra, a CONTRATADA fará, conforme contrato, 1 visita técnica de até 1 hora durante o período de obra, e que além desse serviço quaisquer atividades solicitadas pelo contratante, sejam elas visitas ou possíveis alterações de projeto, serão objeto de um contrato à parte. A visita tem prazo máximo de 3 meses, a contar da data de hoje, para acontecer, e deverá ser agendada com no mínimo 48h de antecedência da data pretendida. As mesmas poderão ser realizadas no período que compreende das 9:00h às 11:30h e das 13:30h às 17:00h, de segunda a sexta-feira, exceto feriados.</p>
+    <p>A visita para ambientação e fotografia dos ambientes será agendada após a conclusão da obra, em comum acordo entre as partes, considerando a disponibilidade dos clientes e da equipe SAMI Arquitetura e Interiores, sempre dentro do horário comercial.</p>
+    <p>Ao aprovar este termo pelo link, as partes dão por encerradas as fases do projeto.</p>
     <p style="margin-top:30px;">${esc(cidadeDocumento())}, ${dataExtenso}.</p>
-    <div class="assinatura">Assinatura do cliente</div>
-    
-    `, `p{font-size:14px;text-align:justify;}
-.assinatura{margin-top:80px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;}`));
+    <div class="assinatura">Assinatura do cliente<br>${esc(base.clienteNome || nomeCliente)}</div>
+    ${assinaturaEscritorioHTML()}
+    `, `p{font-size:14px;text-align:justify;}li{font-size:14px;line-height:1.7;}
+.assinatura{margin-top:70px;border-top:1px solid #999;width:340px;padding-top:8px;font-size:13px;text-align:center;margin-left:auto;margin-right:auto;}`));
   janela.document.close();
 }
 async function marcarTermoFinalAssinado(){
@@ -7134,7 +7340,6 @@ async function exportarBackup(){
 function trocarAbaConteudo(tab){
   marcarSubmenuAtivo('conteudo', tab);
   document.querySelectorAll('.ct-tabcontent').forEach(el => el.classList.toggle('hidden', el.id !== 'cttab-'+tab));
-  document.querySelectorAll('.ct-tab').forEach(btn => btn.classList.toggle('on', btn.dataset.tab===tab));
   if(tab==='planner') loadConteudo();
   if(tab==='roteiros') loadRoteiros();
   if(tab==='referencias') loadIdeias();
@@ -7197,6 +7402,7 @@ function renderRoteiros(){
         ${r.trilha ? `<p style="font-size:12.5px;color:var(--graphite);margin:0 0 6px;">Trilha: ${esc(r.trilha)}</p>` : ''}
         ${r.referencia_url ? `<p style="margin:0 0 10px;"><a href="${esc(r.referencia_url)}" target="_blank" rel="noopener" style="font-size:12.5px;color:var(--terracotta);">ver referência</a></p>` : ''}
 
+        ${r.status === 'pronto' ? `<button type="button" class="btn" style="margin-bottom:10px;" onclick="criarPostDeRoteiro('${r.id}')">Criar post no Planner</button>` : ''}
         <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:6px;">
           <select onchange="atualizarStatusRoteiro('${r.id}', this.value)" style="font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;">
             ${Object.entries(STATUS_ROTEIRO_LABEL).map(([v,l]) => `<option value="${v}" ${v===r.status?'selected':''}>${l}</option>`).join('')}
@@ -7547,15 +7753,12 @@ async function loadProdutividadeProjeto(){
   const totalSeg = registrosDoProjeto.reduce((s,r) => s + (r.duracao_segundos||0), 0);
 
   const porTarefa = new Map();
-  const porPessoa = new Map();
   const porEtapa = new Map();
   const porAmbiente = new Map();
 
   registrosDoProjeto.forEach(r => {
     const seg = r.duracao_segundos || 0;
     const t = r.tarefa_id ? mapaTarefa.get(r.tarefa_id) : null;
-    const nomePessoa = r.equipe?.nome || 'Sem responsável';
-    porPessoa.set(nomePessoa, (porPessoa.get(nomePessoa)||0) + seg);
 
     if(r.etapa_id && !r.tarefa_id){
       // registro feito direto na etapa
@@ -7652,15 +7855,9 @@ async function loadProdutividadeProjeto(){
       <div class="card"><p class="label">Mais demorada</p>${tarefasOrdenadas.length > 0 ? `<p style="font-size:15px;font-weight:600;margin-top:6px;">${esc(tarefasOrdenadas[0].titulo)}</p><p class="mono" style="font-size:12px;color:var(--terracotta);margin:2px 0 0;">${fmtHoras(tarefasOrdenadas[0].seg)}</p>` : '<p class="muted" style="margin-top:6px;font-size:13px;">Tempo medido por etapa</p>'}</div>
     </div>
 
-    <div class="grid" style="grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
-      <div class="chartbox">
-        <p class="label">Horas por etapa</p>
-        <canvas id="chartProdEtapa" height="200"></canvas>
-      </div>
-      <div class="chartbox">
-        <p class="label">Horas por pessoa</p>
-        <canvas id="chartProdPessoa" height="200"></canvas>
-      </div>
+    <div class="chartbox" style="margin-bottom:24px;">
+      <p class="label">Horas por etapa — SAMI</p>
+      <canvas id="chartProdEtapa" height="200"></canvas>
     </div>
 
     ${porAmbiente.size > 1 ? `
@@ -7699,13 +7896,6 @@ async function loadProdutividadeProjeto(){
     type:'bar',
     data:{ labels:[...porEtapa.keys()], datasets:[{ data: emHoras(porEtapa), backgroundColor:'#C1602E' }]},
     options:{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:{color:'#EFEAE1'}},y:{grid:{display:false}}}}
-  });
-
-  if(charts.prodPessoa) charts.prodPessoa.destroy();
-  charts.prodPessoa = new Chart(document.getElementById('chartProdPessoa'), {
-    type:'doughnut',
-    data:{ labels:[...porPessoa.keys()], datasets:[{ data: emHoras(porPessoa), backgroundColor: CORES_GRAF }]},
-    options:{plugins:{legend:{position:'bottom', labels:{font:{size:11}}}}}
   });
 
   if(porAmbiente.size > 1){
@@ -8181,7 +8371,7 @@ async function salvarConfiguracoes(e){
   const dadosEscritorio = {
     escritorio_cnpj: vazioNulo('cfCnpj'),
     escritorio_endereco: vazioNulo('cfEndereco'),
-    escritorio_telefone: vazioNulo('cfTelefone'),
+    escritorio_telefone: formatarTelefoneBR(document.getElementById('cfTelefone').value.trim()) || null,
     escritorio_email: vazioNulo('cfEmail'),
     escritorio_site: vazioNulo('cfSite'),
     escritorio_responsaveis: vazioNulo('cfResponsaveis'),
@@ -8571,7 +8761,7 @@ async function criarProposta(e){
     const leadNome = document.getElementById('npPropLeadNome').value.trim();
     if(!leadNome){ alert('Informe o nome do lead.'); return; }
     dados.lead_nome = leadNome;
-    dados.lead_telefone = document.getElementById('npPropLeadTelefone').value.trim() || null;
+    dados.lead_telefone = formatarTelefoneBR(document.getElementById('npPropLeadTelefone').value) || null;
     dados.lead_email = document.getElementById('npPropLeadEmail').value.trim() || null;
   }
 
