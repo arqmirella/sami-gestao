@@ -1005,6 +1005,9 @@
         <p class="label">Tipo de proposta</p>
         <select id="npPropTipo" style="margin-bottom:14px;">
           <option value="completo">Projeto Completo</option>
+          <option value="arquitetonico">Projeto Arquitetônico</option>
+          <option value="reforma">Projeto de Reforma</option>
+          <option value="interiores">Projeto de Interiores</option>
           <option value="consultoria">Consultoria</option>
         </select>
 
@@ -1069,9 +1072,11 @@
           <div style="display:flex;gap:8px;margin-bottom:10px;">
             <select id="ppTipo" style="flex:1;">
               <option value="completo">Projeto Completo</option>
+              <option value="arquitetonico">Projeto Arquitetônico</option>
+              <option value="reforma">Projeto de Reforma</option>
+              <option value="interiores">Projeto de Interiores</option>
               <option value="consultoria">Consultoria</option>
             </select>
-            <input id="ppTags" placeholder="Tags (separadas por vírgula) — ex: Residencial, Reforma" style="flex:2;" />
           </div>
           <input id="ppEyebrow" placeholder="Texto pequeno no topo — ex: Proposta de Projeto" style="margin-bottom:10px;" />
           <input id="ppTituloInput" required placeholder="Título da proposta" style="margin-bottom:10px;" />
@@ -1095,7 +1100,7 @@
             <input id="npEtapaDias" type="number" min="0" placeholder="Dias úteis" title="Dias úteis (0 = início imediato)" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarEtapaProposta();}" />
             <button type="button" class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;" onclick="adicionarEtapaProposta()">Adicionar</button>
           </div>
-          <p class="muted" style="font-size:11.5px;margin:8px 0 0;">Clique numa etapa da lista pra escrever o texto do "saber mais", os produtos apresentados, um aviso e as imagens de referência.</p>
+          <p class="muted" style="font-size:11.5px;margin:8px 0 0;">Clique numa etapa da lista ou no botão Editar pra escrever o texto do "saber mais", os produtos apresentados, um aviso e as imagens de referência.</p>
         </div>
 
         <div class="card" style="margin-bottom:18px;">

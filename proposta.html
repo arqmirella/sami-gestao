@@ -207,7 +207,6 @@ function renderizarProposta(p){
     faixaAviso = `<div class="aviso-faixa">Você pediu pra conversar antes de decidir — já estamos providenciando. Fique à vontade pra responder por aqui de novo quando quiser.</div>`;
   }
 
-  const tags = (p.tags || '').split(',').map(t => t.trim()).filter(Boolean);
 
   cont.innerHTML = `
     ${faixaAviso}
@@ -217,7 +216,6 @@ function renderizarProposta(p){
         <p class="esc-eyebrow">${esc(p.eyebrow || 'Proposta de Projeto')}</p>
         <h1 class="esc-titulo">${esc(p.titulo)}</h1>
         ${p.nome_destinatario ? `<p class="esc-cliente">${esc(p.nome_destinatario)}</p>` : ''}
-        ${tags.length ? `<div class="esc-tags">${tags.map(t => `<span class="esc-tag">${esc(t)}</span>`).join('')}</div>` : ''}
       </div>
 
       ${(p.numero || p.enviada_em || p.validade_dias) ? `

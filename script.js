@@ -8862,7 +8862,7 @@ async function concluirTarefaEscritorio(id){
 /* ================= PROPOSTA COMERCIAL ================= */
 const STATUS_PROPOSTA_LABEL = { rascunho:'Rascunho', enviada:'Enviada', vista:'Vista', aceita:'Aceita', expirada:'Expirada' };
 const STATUS_PROPOSTA_COR = { rascunho:'var(--graphite)', enviada:'var(--clay)', vista:'var(--terracotta)', aceita:'var(--sage)', expirada:'var(--alert)' };
-const TIPO_PROPOSTA_LABEL = { completo:'Projeto Completo', consultoria:'Consultoria' };
+const TIPO_PROPOSTA_LABEL = { completo:'Projeto Completo', arquitetonico:'Projeto Arquitetônico', reforma:'Projeto de Reforma', interiores:'Projeto de Interiores', consultoria:'Consultoria' };
 
 /* A proposta "expira" só pro link do cliente — continua toda visível aqui dentro. */
 function propostaExpirada(p){
@@ -8925,12 +8925,15 @@ const PACOTES_PADRAO_PROPOSTA = ['Pocket', 'Essencial', 'Premium'];
 
 async function criarPacotesPadraoProposta(propostaId){
   try{
-    const { data: existentes } = await sb.from('proposta_pacotes').select('id').eq('proposta_id', propostaId).limit(1);
-    if(existentes && existentes.length) return;
-    await sb.from('proposta_pacotes').insert(PACOTES_PADRAO_PROPOSTA.map((nome, i) => ({
+    const { data: existentes, error: erroBusca } = await sb.from('proposta_pacotes').select('id').eq('proposta_id', propostaId).limit(1);
+    if(erroBusca) return { ok: false, erro: erroBusca };
+    if(existentes && existentes.length) return { ok: true };
+    const { error: erroInsert } = await sb.from('proposta_pacotes').insert(PACOTES_PADRAO_PROPOSTA.map((nome, i) => ({
       proposta_id: propostaId, nome, valor: null, ordem: i, ativo: nome === 'Essencial', itens: '',
     })));
-  }catch(e){ /* tabela ainda não existe (SQL não rodado) — vale o pacote único */ }
+    if(erroInsert) return { ok: false, erro: erroInsert };
+    return { ok: true };
+  }catch(e){ return { ok: false, erro: e }; }
 }
 
 async function carregarPacotesProposta(propostaId){
@@ -9039,7 +9042,8 @@ async function criarProposta(e){
   if(!titulo) return;
   const tipo = document.getElementById('npPropTipo').value;
 
-  const dados = { titulo, tipo, eyebrow: tipo==='consultoria' ? 'Proposta de Consultoria' : 'Proposta de Projeto' };
+  const eyebrowPorTipo = { completo:'Proposta de Projeto', arquitetonico:'Proposta de Projeto Arquitetônico', reforma:'Proposta de Reforma', interiores:'Proposta de Interiores', consultoria:'Proposta de Consultoria' };
+  const dados = { titulo, tipo, eyebrow: eyebrowPorTipo[tipo] || 'Proposta de Projeto' };
   if(destinatarioPropostaModo === 'cliente'){
     const clienteId = document.getElementById('npPropClienteId').value;
     if(!clienteId){ alert('Escolha um cliente cadastrado, ou mude pra "Lead novo".'); return; }
@@ -9114,7 +9118,6 @@ async function loadPropostaDetalhe(propostaId){
   document.getElementById('ppEyebrow').value = p.eyebrow || '';
   document.getElementById('ppTituloInput').value = p.titulo || '';
   document.getElementById('ppNumero').value = p.numero || '';
-  document.getElementById('ppTags').value = p.tags || '';
   document.getElementById('ppDescricao').value = p.descricao || '';
   document.getElementById('ppSobreTexto').value = p.sobre_texto || '';
   document.getElementById('ppEntregaTexto').value = p.entrega_texto || '';
@@ -9128,8 +9131,10 @@ async function loadPropostaDetalhe(propostaId){
   // Pacotes (3): se a tabela existe, usa o editor de pacotes e esconde o pacote único;
   // se o SQL ainda não foi rodado, mostra o aviso e vale o pacote único de sempre.
   let pacotes = pacotesRes.ok ? (pacotesRes.pacotes || []) : [];
+  let erroPacotes = null;
   if(pacotesRes.ok && pacotes.length === 0){
-    await criarPacotesPadraoProposta(propostaId);
+    const criado = await criarPacotesPadraoProposta(propostaId);
+    if(!criado.ok) erroPacotes = criado.erro;
     const recarregado = await carregarPacotesProposta(propostaId);
     if(recarregado.ok) pacotes = recarregado.pacotes || [];
     // Se a proposta já tinha pacote único, ele vira o Essencial.
@@ -9140,10 +9145,13 @@ async function loadPropostaDetalhe(propostaId){
     }
   }
   window._pacotesProposta = pacotesRes.ok ? pacotes : null;
-  document.getElementById('pdPacotesAviso').classList.toggle('hidden', pacotesRes.ok);
+  // Se os 3 pacotes não puderam ser criados/carregados, mostra o motivo e volta o pacote único, em vez de deixar o card vazio.
+  const pacotesVazios = pacotesRes.ok && pacotes.length === 0;
+  document.getElementById('pdPacotesAviso').classList.toggle('hidden', pacotesRes.ok && !pacotesVazios);
   if(!pacotesRes.ok) document.getElementById('pdPacotesAviso').textContent = 'Os 3 pacotes precisam do SQL proposta-pacotes.sql rodado 1 vez no Supabase — por enquanto, vale o pacote único abaixo.';
-  document.getElementById('ppPacoteLegado').classList.toggle('hidden', pacotesRes.ok);
-  if(pacotesRes.ok) renderPacotesEditor(pacotes);
+  if(pacotesVazios) document.getElementById('pdPacotesAviso').textContent = 'Não consegui criar os 3 pacotes desta proposta' + (erroPacotes && erroPacotes.message ? ' (' + erroPacotes.message + ')' : '') + ' — por enquanto, vale o pacote único abaixo. Tente recarregar a página.';
+  document.getElementById('ppPacoteLegado').classList.toggle('hidden', pacotesRes.ok && !pacotesVazios);
+  if(pacotesRes.ok && !pacotesVazios) renderPacotesEditor(pacotes);
   document.getElementById('ppInvestNota').value = p.invest_nota || '';
   const prazoTotalDias = (etapas||[]).reduce((soma, et) => soma + (et.quando_dias || 0), 0);
   document.getElementById('pdPrazoCalculado').textContent = prazoTotalDias > 0
@@ -9169,7 +9177,8 @@ async function loadPropostaDetalhe(propostaId){
         <p style="font-size:13.5px;font-weight:600;">${i+1}. ${esc(et.nome)}</p>
         <span>${esc(et.quando||'sem prazo definido')}${(et.proposta_etapa_produtos||[]).length ? ' · ' + et.proposta_etapa_produtos.length + ' produto(s)' : ''}${(et.proposta_etapa_imagens||[]).length ? ' · ' + et.proposta_etapa_imagens.length + ' imagem(ns)' : ''}</span>
       </div>
-      <div style="display:flex;gap:2px;flex-shrink:0;">
+      <div style="display:flex;gap:2px;flex-shrink:0;align-items:center;">
+        <button type="button" class="btn-ghost" style="padding:4px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px;" onclick="abrirModalEditarEtapaProposta('${et.id}')">Editar</button>
         <button type="button" class="btn-ghost" title="Mover pra cima" style="padding:4px 7px;" onclick="moverEtapaProposta('${et.id}',-1)">↑</button>
         <button type="button" class="btn-ghost" title="Mover pra baixo" style="padding:4px 7px;" onclick="moverEtapaProposta('${et.id}',1)">↓</button>
         <button type="button" class="remove-link" onclick="excluirComConfirmacao('proposta_etapas','${et.id}','essa etapa', () => loadPropostaDetalhe('${propostaId}'))">excluir</button>
@@ -9223,7 +9232,6 @@ async function salvarProposta(e){
     tipo: document.getElementById('ppTipo').value,
     eyebrow: document.getElementById('ppEyebrow').value.trim() || 'Proposta de Projeto',
     titulo: document.getElementById('ppTituloInput').value.trim(),
-    tags: document.getElementById('ppTags').value.trim() || null,
     descricao: document.getElementById('ppDescricao').value.trim() || null,
     planta_legenda: document.getElementById('ppPlantaLegenda').value.trim() || null,
     pacote_nome: pacoteNome,
