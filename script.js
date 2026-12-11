@@ -67,6 +67,23 @@ function checarErro(resultado, contexto){
   return false;
 }
 
+/* 1.5 — a data de fim não pode ser anterior à data de início. */
+function fimAntesDoInicio(inicio, fim){
+  return !!(inicio && fim && fim < inicio);
+}
+
+/* 1.1 — prazo efetivo único da tarefa: prazo próprio, senão a data de fim
+   da etapa dela. Mesma regra no Início, no Dashboard e na visão global,
+   para as três telas mostrarem as mesmas tarefas atrasadas. */
+function aplicarPrazoEfetivo(tarefas, mapaEtapaPrazo){
+  (tarefas||[]).forEach(t => {
+    if(!t.prazo && t.etapa_id && mapaEtapaPrazo && mapaEtapaPrazo.get(t.etapa_id)){
+      t.prazo = mapaEtapaPrazo.get(t.etapa_id);
+      t.prazo_herdado = true;
+    }
+  });
+}
+
 /* Exclusão padronizada: pede confirmação, avisa se der erro e recarrega a tela.
    Devolve true se realmente excluiu. */
 async function excluirComConfirmacao(tabela, id, oQueEh, aoTerminar){
@@ -341,11 +358,15 @@ function trocarAbaProjetosModulo(tab){
 }
 
 async function loadDashboardProjetos(){
-  const [{ data: projetos }, { data: tarefas, error: erroTarefas }, { data: respostasCliente }] = await Promise.all([
+  const [{ data: projetos }, { data: tarefas, error: erroTarefas }, { data: respostasCliente }, { data: etapasDash }] = await Promise.all([
     sb.from('projetos').select('id,status').eq('is_modelo', false),
-    sb.from('tarefas').select('id,titulo,status,prazo,projeto_id,projetos(nome)').eq('arquivada', false).order('prazo', { ascending: true }),
+    sb.from('tarefas').select('id,titulo,status,prazo,etapa_id,projeto_id,projetos(nome)').eq('arquivada', false).order('prazo', { ascending: true }),
     sb.from('aprovacoes_cliente').select('id,titulo,status,data_resposta,projeto_id,projetos(nome)').neq('status','pendente').eq('visto_pela_equipe', false).order('data_resposta',{ascending:false}),
+    sb.from('etapas').select('id,data_fim'),
   ]);
+
+  // 1.1 — mesma regra de prazo da visão global: sem prazo próprio, vale o fim da etapa.
+  aplicarPrazoEfetivo(tarefas, new Map((etapasDash||[]).map(e => [e.id, e.data_fim])));
 
   if(erroTarefas){
     console.error('tarefas (dashboard):', erroTarefas);
@@ -451,7 +472,7 @@ async function loadInicio(){
   const nomeSalvo = localStorage.getItem('sami_nome_recado');
   if(nomeSalvo) document.getElementById('rcAutor').value = nomeSalvo;
 
-  const [{ data: compromissos }, { data: projetos }, { data: execucao }, { data: todasEtapasInicio }, { data: execEtapasInicio }, { data: linksRede }, { data: linksConhecimento }, { data: tarefasHoje, error: erroTarefas }, { data: recados }, { data: clientesAniv }, { data: equipeAniv }] = await Promise.all([
+  const [{ data: compromissos }, { data: projetos }, { data: execucao }, { data: todasEtapasInicio }, { data: execEtapasInicio }, { data: linksRede }, { data: linksConhecimento }, { data: tarefasHoje, error: erroTarefas }, { data: recados }, { data: clientesAniv }, { data: equipeAniv }, { data: etapasPrazoInicio }] = await Promise.all([
     sb.from('compromissos').select('id, titulo, data_hora, local, projeto_id, projetos(nome)').order('data_hora', { ascending: true }),
     sb.from('projetos').select('id,nome,cliente,cliente_id,status,capa_url,clientes(nome_completo)').eq('status','em_andamento').eq('is_modelo', false).order('criado_em',{ascending:false}).limit(4),
     sb.from('v_projetos_execucao').select('projeto_id,percentual_execucao,total_tarefas'),
@@ -459,10 +480,11 @@ async function loadInicio(){
     sb.from('v_etapas_execucao').select('etapa_id,percentual_execucao'),
     sb.from('links_rapidos').select('*').eq('categoria','rede_social').order('ordem'),
     sb.from('links_rapidos').select('*').eq('categoria','conhecimento').order('ordem'),
-    sb.from('tarefas').select('id,titulo,status,prazo,projeto_id,projetos(nome)').neq('status','concluida').eq('arquivada', false).order('prazo',{ascending:true}),
+    sb.from('tarefas').select('id,titulo,status,prazo,etapa_id,projeto_id,projetos(nome)').neq('status','concluida').eq('arquivada', false).order('prazo',{ascending:true}),
     sb.from('mural_recados').select('id,autor_nome,texto,criado_em').order('criado_em',{ascending:false}).limit(20),
     sb.from('clientes').select('nome_completo,data_nascimento').not('data_nascimento','is',null),
     sb.from('equipe').select('nome,data_nascimento').eq('ativo',true).not('data_nascimento','is',null),
+    sb.from('etapas').select('id,data_fim'),
   ]);
 
   if(erroTarefas){
@@ -470,6 +492,9 @@ async function loadInicio(){
     alert('Não consegui carregar as tarefas na tela Início:\n' + erroTarefas.message +
       '\n\nSe a mensagem falar de alguma coluna, é sinal de que falta rodar um SQL no Supabase.');
   }
+
+  // 1.1 — mesma regra de prazo da visão global: sem prazo próprio, vale o fim da etapa.
+  aplicarPrazoEfetivo(tarefasHoje, new Map((etapasPrazoInicio||[]).map(e => [e.id, e.data_fim])));
 
   window._compromissos = compromissos || [];
   renderAniversarios(clientesAniv||[], equipeAniv||[]);
@@ -538,7 +563,7 @@ async function renderResumoEIndicadores(tarefas, compromissos){
     <div class="ind ok" onclick="navigate('financeiro')">
       <span class="ind-num" id="valorRecebidoMes" data-valor="${fmtMoeda(recebidoMes)}">${mostrarRecebido ? fmtMoeda(recebidoMes) : 'R$ ••••••'}</span>
       <span class="ind-txt">recebido<br>neste mês</span>
-      <button type="button" class="btn-ghost" style="font-size:14px;padding:2px 6px;margin-top:4px;" title="${mostrarRecebido ? 'Ocultar valor' : 'Mostrar valor'}" onclick="event.stopPropagation(); alternarMostrarRecebido()">${mostrarRecebido ? '🙈' : '👁'}</button>
+      <button type="button" style="background:none;border:0;padding:0;margin-top:4px;font-size:16px;line-height:1;cursor:pointer;opacity:.65;" title="${mostrarRecebido ? 'Ocultar valor' : 'Mostrar valor'}" onclick="event.stopPropagation(); alternarMostrarRecebido()">👁</button>
     </div>`;
 }
 
@@ -549,7 +574,7 @@ function alternarMostrarRecebido(){
   const el = document.getElementById('valorRecebidoMes');
   if(el) el.textContent = mostrar ? el.dataset.valor : 'R$ ••••••';
   const btn = el?.parentElement?.querySelector('button');
-  if(btn){ btn.textContent = mostrar ? '🙈' : '👁'; btn.title = mostrar ? 'Ocultar valor' : 'Mostrar valor'; }
+  if(btn){ btn.textContent = '👁'; btn.title = mostrar ? 'Ocultar valor' : 'Mostrar valor'; }
 }
 
 let abaFocoAtual = 'hoje';
@@ -1209,14 +1234,9 @@ async function loadProjetoDetalhe(projetoId, abaAlvo){
   const execEtapaMap = new Map((execEtapas||[]).map(e => [e.etapa_id, e]));
   const etapaNomeMap = new Map((etapas||[]).map(e => [e.id, e.nome]));
 
-  /* Tarefa sem prazo próprio herda o prazo (data_fim) da etapa dela */
+  /* 1.1 — Tarefa sem prazo próprio herda o prazo (data_fim) da etapa dela */
   const etapaPrazoMap = new Map((etapas||[]).map(e => [e.id, e.data_fim]));
-  (tarefas||[]).forEach(t => {
-    if(!t.prazo && t.etapa_id && etapaPrazoMap.get(t.etapa_id)){
-      t.prazo = etapaPrazoMap.get(t.etapa_id);
-      t.prazo_herdado = true;
-    }
-  });
+  aplicarPrazoEfetivo(tarefas, etapaPrazoMap);
 
   document.getElementById('etResponsavel').innerHTML = '<option value="">Sem responsável</option>' + (equipe||[]).map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
   document.getElementById('etBloqueadaPor').innerHTML = '<option value="">Não depende de outra etapa</option>' + (etapas||[]).map(et => `<option value="${et.id}">${esc(et.nome)}</option>`).join('');
@@ -1531,12 +1551,16 @@ async function adicionarEtapa(e){
   e.preventDefault();
   const nome = document.getElementById('etNome').value.trim();
   if(!nome) return;
+  // 1.5 — não deixa cadastrar a etapa com o fim antes do início.
+  const etInicio = document.getElementById('etDataInicio').value || null;
+  const etFim = document.getElementById('etDataFim').value || null;
+  if(fimAntesDoInicio(etInicio, etFim)){ alert('A data de fim da etapa não pode ser anterior à data de início.'); return; }
   const resultado = await sb.from('etapas').insert({
     projeto_id: projetoAtualId,
     nome,
     ordem: 0,
-    data_inicio: document.getElementById('etDataInicio').value || null,
-    data_fim: document.getElementById('etDataFim').value || null,
+    data_inicio: etInicio,
+    data_fim: etFim,
     responsavel_id: document.getElementById('etResponsavel').value || null,
     prioridade: document.getElementById('etPrioridade').value,
     bloqueado_por: document.getElementById('etBloqueadaPor').value || null,
@@ -1550,6 +1574,16 @@ async function adicionarEtapa(e){
 }
 async function alternarEtapaStatus(id, statusAtual){
   const proximo = statusAtual==='pendente' ? 'em_andamento' : statusAtual==='em_andamento' ? 'concluida' : 'pendente';
+  // 1.6 — concluir (ou reabrir) uma etapa tem efeito em cadeia: libera as
+  // etapas que dependem dela e cria as tarefas-modelo. Pede confirmação.
+  if(proximo === 'concluida' || statusAtual === 'concluida'){
+    const etapa = (window._etapasProjeto||[]).find(et => et.id === id);
+    const nomeEtapa = etapa?.nome || 'essa etapa';
+    const texto = proximo === 'concluida'
+      ? `Concluir "${nomeEtapa}"?\n\nAs etapas que dependem dela passam para "em andamento" e as tarefas-modelo dela são criadas.`
+      : `Voltar "${nomeEtapa}" para pendente?\n\nO que já foi liberado ou criado quando ela foi concluída não volta atrás.`;
+    if(!confirm(texto)) return;
+  }
   const resultado = await sb.from('etapas').update({ status: proximo }).eq('id', id);
   if(checarErro(resultado, 'atualizar etapa')) return;
   if(proximo === 'concluida'){
@@ -2525,6 +2559,14 @@ async function gerarParcelasContrato(e){
     });
   }
 
+  // 1.3/1.4 — confirma antes de gerar e avisa se já existirem parcelas,
+  // para não duplicar sem perceber (foi o que gerou os valores divergentes).
+  const { data: parcelasExistentes } = await sb.from('financeiro_parcelas').select('id,valor').eq('projeto_id', projetoAtualId);
+  const qtdExistentes = (parcelasExistentes||[]).length;
+  const totalExistente = (parcelasExistentes||[]).reduce((s,p) => s + Number(p.valor||0), 0);
+  const resumoNovas = `${qtd}x de ${fmtMoeda(valorParcela)}${entrada > 0 ? ` + entrada de ${fmtMoeda(entrada)}` : ''} (total ${fmtMoeda(total)})`;
+  if(!confirm(`Gerar as parcelas do contrato?\n${resumoNovas}${qtdExistentes > 0 ? `\n\nAtenção: já existem ${qtdExistentes} parcela(s) neste projeto (total ${fmtMoeda(totalExistente)}). Gerar de novo vai duplicar as parcelas.` : ''}`)) return;
+
   const resultado = await sb.from('financeiro_parcelas').insert(novasParcelas);
   if(checarErro(resultado, 'gerar parcelas do contrato')) return;
 
@@ -2682,6 +2724,11 @@ function abrirRelatorio(id){
 /* ---- Dados da obra ---- */
 async function salvarDadosObra(e){
   e.preventDefault();
+  // 1.5 — o início da obra não pode ser depois da previsão de entrega do projeto.
+  const dataInicioObra = document.getElementById('doDataInicio').value || null;
+  if(dataInicioObra && dadosProjetoAtual?.data_prevista && dataInicioObra > dadosProjetoAtual.data_prevista){
+    alert('O início da obra não pode ser depois da previsão de entrega do projeto.'); return;
+  }
   const arquivoFoto = document.getElementById('doFoto').files[0];
   const valorContratoObra = document.getElementById('doValorContrato')?.value.trim() ? parseValorBR(document.getElementById('doValorContrato').value) : null;
   const atualizacao = {
@@ -2751,14 +2798,9 @@ async function loadTarefas(){
   window._etapaNomeGlobalMap = new Map((todasEtapas||[]).map(e => [e.id, e.nome]));
   window._etapaPrazoMap = new Map((todasEtapas||[]).map(e => [e.id, e.data_fim]));
 
-  /* Tarefa sem prazo próprio herda o prazo da etapa dela.
+  /* 1.1 — Tarefa sem prazo próprio herda o prazo da etapa dela.
      Assim você define a data uma vez na etapa e vale pra todas as tarefas dentro. */
-  (tarefas||[]).forEach(t => {
-    if(!t.prazo && t.etapa_id && window._etapaPrazoMap.get(t.etapa_id)){
-      t.prazo = window._etapaPrazoMap.get(t.etapa_id);
-      t.prazo_herdado = true;
-    }
-  });
+  aplicarPrazoEfetivo(tarefas, window._etapaPrazoMap);
 
   // Tempo total já cronometrado em cada tarefa (soma de todas as sessões)
   const totalPorTarefa = new Map();
@@ -3526,6 +3568,17 @@ async function iniciarCronometro(tarefaId){
     if(sel) sel.focus();
     return;
   }
+  // 1.2 — uma pessoa não pode ter dois cronômetros rodando ao mesmo tempo,
+  // senão o mesmo período conta duas vezes (na tarefa e na etapa, por exemplo).
+  const { data: jaRodando } = await sb.from('tarefas_tempo')
+    .select('id, etapas(nome), tarefas(titulo)')
+    .eq('equipe_id', equipeId).is('fim', null).maybeSingle();
+  if(jaRodando){
+    const onde = jaRodando.etapas?.nome || jaRodando.tarefas?.titulo || 'outro lugar';
+    if(!confirm(`Essa pessoa já tem um cronômetro rodando em "${onde}". Parar aquele e começar esse?`)) return;
+    await sb.from('tarefas_tempo').update({ fim: new Date().toISOString() }).eq('id', jaRodando.id);
+  }
+
   const resultado = await sb.from('tarefas_tempo').insert({ tarefa_id: tarefaId, equipe_id: equipeId, inicio: new Date().toISOString() });
   if(checarErro(resultado, 'iniciar cronômetro')) return;
   // Já que você começou a trabalhar nela agora, ela sobe pro topo da coluna sozinha
@@ -4965,15 +5018,18 @@ function montarGantt(itens, minDate, maxDate){
     const inicioPct = Math.max(0, (diasEntre(minDate, item.inicio) / totalDias) * 100);
     const fimPct = Math.min(100, (diasEntre(minDate, item.fim) / totalDias) * 100);
     const largura = Math.max(0.8, fimPct - inicioPct);
-    const cor = CORES_STATUS_GANTT[item.status] || 'var(--terracotta)';
+    // 1.5 — data de fim anterior ao início: barra em vermelho e aviso, em vez
+    // de desenhar uma barrinha qualquer como se estivesse certo.
+    const invertido = item.fim < item.inicio;
+    const cor = invertido ? 'var(--alert)' : (CORES_STATUS_GANTT[item.status] || 'var(--terracotta)');
     return `<div class="gantt-row">
       <div class="gantt-row-label" style="cursor:${item.onClick?'pointer':'default'};" ${item.onClick ? `onclick="${item.onClick}"` : ''}>
         <p>${esc(item.nome)}</p>
-        <span>${item.sub ? esc(item.sub) : ''}</span>
+        <span>${item.sub ? esc(item.sub) : ''}${invertido ? ' · <span style="color:var(--alert);">datas invertidas</span>' : ''}</span>
       </div>
       <div class="gantt-track" style="background-image:repeating-linear-gradient(to right, var(--line) 0, var(--line) 1px, transparent 1px, transparent ${diaLarguraPct}%);">
         <div class="gantt-today" style="left:${pctHoje}%;"></div>
-        <div class="gantt-bar" title="${esc(item.nome)}: ${item.inicio.toLocaleDateString('pt-BR')} a ${item.fim.toLocaleDateString('pt-BR')}" style="left:${inicioPct}%;width:${largura}%;background:${cor};"></div>
+        <div class="gantt-bar" title="${esc(item.nome)}: ${item.inicio.toLocaleDateString('pt-BR')} a ${item.fim.toLocaleDateString('pt-BR')}${invertido ? ' — atenção: a data de fim é anterior à de início' : ''}" style="left:${inicioPct}%;width:${largura}%;background:${cor};"></div>
       </div>
     </div>`;
   }).join('');
@@ -4994,9 +5050,20 @@ async function renderCronograma(){
   if(selecionado === 'geral'){
     const { data: projetos } = await sb.from('projetos').select('id,nome,status,data_inicio_obra,data_prevista,criado_em').neq('status','cancelado');
     const comData = (projetos||[]).filter(p => p.data_prevista);
-    const semData = (projetos||[]).length - comData.length;
+    // 1.5/4.3 — projetos sem previsão de entrega aparecem numa seção própria,
+    // em vez de sumirem do cronograma (era o caso do Ariovaldo).
+    const semDataProjetos = (projetos||[]).filter(p => !p.data_prevista);
+    const htmlSemData = semDataProjetos.length > 0 ? `
+      <div style="margin-top:22px;">
+        <p class="label" style="margin:0 0 8px;">Sem data prevista</p>
+        ${semDataProjetos.map(p => `
+          <div class="quicklink-item" style="cursor:pointer;" onclick="navigate('projeto-detalhe',{projetoId:'${p.id}'})">
+            <span>${esc(p.nome)} <span class="sub" style="color:var(--graphite);">· ${esc(STATUS_PROJETO_LABEL[p.status] || p.status)}</span></span>
+            <span class="badge line">sem previsão de entrega</span>
+          </div>`).join('')}
+      </div>` : '';
     if(comData.length===0){
-      cont.innerHTML = '<p class="muted" style="padding:16px;">Nenhum projeto com "Previsão de entrega" preenchida ainda — vá em cada projeto e complete essa data pra ela aparecer aqui.</p>';
+      cont.innerHTML = '<p class="muted" style="padding:16px;">Nenhum projeto com "Previsão de entrega" preenchida ainda — vá em cada projeto e complete essa data pra ela aparecer aqui.</p>' + htmlSemData;
       return;
     }
     const itens = comData.map(p => ({
@@ -5010,13 +5077,22 @@ async function renderCronograma(){
     const minDate = new Date(Math.min(...itens.map(i => i.inicio)));
     const maxDate = new Date(Math.max(...itens.map(i => i.fim)));
     montarGantt(itens, minDate, maxDate);
-    if(semData>0) aviso.textContent = `${semData} projeto${semData>1?'s':''} sem "Previsão de entrega" preenchida não aparece aqui.`;
+    if(htmlSemData) cont.innerHTML += htmlSemData;
   } else {
     const { data: etapas } = await sb.from('etapas').select('nome,status,data_inicio,data_fim').eq('projeto_id', selecionado);
     const comData = (etapas||[]).filter(e => e.data_inicio && e.data_fim);
-    const semData = (etapas||[]).length - comData.length;
+    const semDataEtapas = (etapas||[]).filter(e => !(e.data_inicio && e.data_fim));
+    const htmlSemDataEtapas = semDataEtapas.length > 0 ? `
+      <div style="margin-top:22px;">
+        <p class="label" style="margin:0 0 8px;">Sem datas</p>
+        ${semDataEtapas.map(e => `
+          <div class="quicklink-item">
+            <span>${esc(e.nome)} <span class="sub" style="color:var(--graphite);">· ${e.status==='pendente'?'Pendente':e.status==='em_andamento'?'Em andamento':'Concluída'}</span></span>
+            <span class="badge line">${!e.data_inicio && !e.data_fim ? 'sem início e fim' : !e.data_inicio ? 'sem início' : 'sem fim'}</span>
+          </div>`).join('')}
+      </div>` : '';
     if(comData.length===0){
-      cont.innerHTML = '<p class="muted" style="padding:16px;">Nenhuma etapa desse projeto tem data de início E fim preenchidas ainda. Vá na aba Etapas do projeto e complete essas datas.</p>';
+      cont.innerHTML = '<p class="muted" style="padding:16px;">Nenhuma etapa desse projeto tem data de início E fim preenchidas ainda. Vá na aba Etapas do projeto e complete essas datas.</p>' + htmlSemDataEtapas;
       return;
     }
     const itens = comData.map(e => ({
@@ -5029,7 +5105,7 @@ async function renderCronograma(){
     const minDate = new Date(Math.min(...itens.map(i => i.inicio)));
     const maxDate = new Date(Math.max(...itens.map(i => i.fim)));
     montarGantt(itens, minDate, maxDate);
-    if(semData>0) aviso.textContent = `${semData} etapa${semData>1?'s':''} sem data de início/fim não aparece aqui.`;
+    if(htmlSemDataEtapas) cont.innerHTML += htmlSemDataEtapas;
   }
 }
 
@@ -5395,10 +5471,14 @@ async function abrirModalEditarEtapa(etapaId){
 
 async function salvarEdicaoEtapa(e, etapaId){
   e.preventDefault();
+  // 1.5 — não deixa salvar a etapa com o fim antes do início.
+  const edInicio = document.getElementById('edEtDataInicio').value || null;
+  const edFim = document.getElementById('edEtDataFim').value || null;
+  if(fimAntesDoInicio(edInicio, edFim)){ alert('A data de fim da etapa não pode ser anterior à data de início.'); return; }
   const resultado = await sb.from('etapas').update({
     nome: document.getElementById('edEtNome').value.trim(),
-    data_inicio: document.getElementById('edEtDataInicio').value || null,
-    data_fim: document.getElementById('edEtDataFim').value || null,
+    data_inicio: edInicio,
+    data_fim: edFim,
     responsavel_id: document.getElementById('edEtResponsavel').value || null,
     prioridade: document.getElementById('edEtPrioridade').value,
     bloqueado_por: document.getElementById('edEtBloqueadaPor').value || null,
@@ -7784,6 +7864,12 @@ async function loadProdutividadeProjeto(){
   const mediaSeg = tarefasComTempo > 0 ? Math.round([...porTarefa.values()].reduce((a,b)=>a+b,0) / tarefasComTempo) : 0;
   const totalTarefas = (tarefas||[]).length;
 
+  // 1.2 — de onde vem o tempo total: o que foi cronometrado em tarefas e
+  // o que foi cronometrado direto na etapa (sem tarefa). A tabela "Tempo por
+  // tarefa" soma só a primeira parte, por isso é menor que o total.
+  const segPorTarefa = [...porTarefa.values()].reduce((a,b)=>a+b,0);
+  const segDiretoEtapa = registrosDoProjeto.filter(r => r.etapa_id && !r.tarefa_id).reduce((s,r)=>s+(r.duracao_segundos||0),0);
+
   /* Projetado x trabalhado: soma as horas estimadas das etapas e compara
      com o que o cronômetro registrou. */
   const horasProjetadasTotal = (etapas||[]).reduce((s,e) => s + Number(e.horas_projetadas||0), 0);
@@ -7851,8 +7937,14 @@ async function loadProdutividadeProjeto(){
     <div class="grid cards4" style="margin-bottom:24px;">
       <div class="card"><p class="label">Tempo total</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;color:var(--terracotta);">${fmtHoras(totalSeg)}</p></div>
       <div class="card"><p class="label">Tarefas cronometradas</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;">${tarefasComTempo}<span style="font-size:14px;font-weight:400;color:var(--graphite);"> de ${totalTarefas}</span></p></div>
-      <div class="card"><p class="label">Média por tarefa</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;">${fmtHoras(mediaSeg)}</p></div>
+      <div class="card"><p class="label">Média por tarefa cronometrada</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;">${fmtHoras(mediaSeg)}</p><p class="muted" style="font-size:11.5px;margin:2px 0 0;">só tarefas com tempo registrado</p></div>
       <div class="card"><p class="label">Mais demorada</p>${tarefasOrdenadas.length > 0 ? `<p style="font-size:15px;font-weight:600;margin-top:6px;">${esc(tarefasOrdenadas[0].titulo)}</p><p class="mono" style="font-size:12px;color:var(--terracotta);margin:2px 0 0;">${fmtHoras(tarefasOrdenadas[0].seg)}</p>` : '<p class="muted" style="margin-top:6px;font-size:13px;">Tempo medido por etapa</p>'}</div>
+    </div>
+
+    <div class="card" style="margin-bottom:24px;">
+      <p class="label" style="margin:0 0 6px;">De onde vem esse tempo</p>
+      <p style="margin:0;font-size:13.5px;">Tempo por tarefa: <b>${fmtHoras(segPorTarefa)}</b> · Tempo direto na etapa: <b>${fmtHoras(segDiretoEtapa)}</b> · Total: <b>${fmtHoras(totalSeg)}</b></p>
+      <p class="muted" style="margin:6px 0 0;font-size:12px;">Tempo direto na etapa é o que foi cronometrado na etapa, sem estar ligado a uma tarefa. Por isso a tabela "Tempo por tarefa" soma menos que o total.</p>
     </div>
 
     <div class="chartbox" style="margin-bottom:24px;">
