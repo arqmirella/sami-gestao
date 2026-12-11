@@ -81,6 +81,7 @@
 
         <button class="navbtn" data-view="clientes" onclick="navigate('clientes')">Clientes</button>
         <button class="navbtn" data-view="propostas" onclick="navigate('propostas')">Propostas</button>
+        <button class="navbtn" data-view="reunioes" onclick="navigate('reunioes')">Reuniões</button>
 
         <p class="nav-grupo">Escritório</p>
         <button class="navbtn navbtn-pai" data-view="conteudo" onclick="navigate('conteudo')">
@@ -1074,7 +1075,13 @@
           </div>
           <input id="ppEyebrow" placeholder="Texto pequeno no topo — ex: Proposta de Projeto" style="margin-bottom:10px;" />
           <input id="ppTituloInput" required placeholder="Título da proposta" style="margin-bottom:10px;" />
+          <input id="ppNumero" placeholder="Número da proposta (opcional) — ex: P104.2026" style="margin-bottom:10px;" />
           <textarea id="ppDescricao" rows="3" placeholder="Descrição do projeto (o que será feito, metragem, localização...)" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;margin-bottom:10px;"></textarea>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Sobre nós desta proposta (opcional — vazio usa o texto padrão do escritório)</label>
+          <textarea id="ppSobreTexto" rows="3" placeholder="Textinho sobre vocês para esta proposta..." style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;margin:6px 0 10px;"></textarea>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Foto para o Sobre nós (opcional — vazio usa as fotos do escritório)</label>
+          <div id="ppSobreFotoPreview" style="margin:6px 0 8px;"></div>
+          <input id="ppSobreFotoArquivo" type="file" accept="image/*" style="margin-bottom:10px;" />
           <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Planta / imagem de referência (opcional)</label>
           <div id="ppPlantaPreview" style="margin:6px 0 8px;"></div>
           <input id="ppPlantaArquivo" type="file" accept="image/*" style="margin-bottom:8px;" />
@@ -1094,10 +1101,15 @@
         </div>
 
         <div class="card" style="margin-bottom:18px;">
-          <p class="label" style="margin-bottom:10px;">Investimento</p>
+          <p class="label" style="margin-bottom:10px;">Investimento — pacotes</p>
+          <p class="muted" style="font-size:11.5px;margin:0 0 10px;">Três pacotes por proposta: Pocket, Essencial e Premium. Ligue só os que você quer apresentar — só os ligados aparecem pro cliente. O nome de cada pacote também é editável.</p>
+          <p class="muted hidden" id="pdPacotesAviso" style="font-size:11.5px;margin:0 0 10px;background:var(--paper);border-radius:8px;padding:8px 10px;"></p>
+          <div id="pdPacotesEditor" style="margin-bottom:10px;"></div>
+          <div id="ppPacoteLegado">
           <div style="display:flex;gap:8px;margin-bottom:10px;">
             <input id="ppPacoteNome" placeholder="Nome do pacote — ex: Pacote Premium Completo" style="flex:2;" />
             <input id="ppPacoteValor" placeholder="Valor — ex: 68000" style="flex:1;" />
+          </div>
           </div>
           <p class="muted" id="pdPrazoCalculado" style="font-size:11.5px;margin:0 0 10px;background:var(--paper);border-radius:8px;padding:8px 10px;"></p>
           <input id="ppInvestNota" placeholder="Nota adicional sobre o investimento (opcional — o prazo já é calculado automaticamente pelas etapas)" style="margin-bottom:10px;" />
@@ -1119,6 +1131,15 @@
             <input id="npEntregavelTexto" placeholder="+ adicionar entregável" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();adicionarEntregavelProposta();}" />
             <button type="button" class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;" onclick="adicionarEntregavelProposta()">Adicionar</button>
           </div>
+        </div>
+
+        <div class="card" style="margin-bottom:18px;">
+          <p class="label" style="margin-bottom:10px;">Entrega e frase final desta proposta</p>
+          <p class="muted" style="font-size:11.5px;margin:0 0 10px;">Opcional — vazio usa o texto padrão do escritório, definido em Configurações.</p>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Entrega do projeto</label>
+          <textarea id="ppEntregaTexto" rows="2" placeholder="Como o projeto será entregue nesta proposta..." style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;margin:6px 0 10px;"></textarea>
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Frase final de efeito</label>
+          <textarea id="ppFechamentoTexto" rows="2" placeholder="Frase final desta proposta, antes da assinatura..." style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;margin-top:6px;"></textarea>
         </div>
 
         <div class="card" style="margin-bottom:18px;">
@@ -1435,6 +1456,49 @@
         <select id="fnFiltroCategoria" style="flex:1;min-width:180px;" onchange="filtrarFornecedores()"><option value="">Todas as categorias</option></select>
       </div>
       <div class="grid" style="grid-template-columns:repeat(3,1fr);" id="gridFornecedores"></div>
+    </section>
+
+    <!-- REUNIÕES — atas gerais, sem amarrar a projeto -->
+    <section id="view-reunioes" class="hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;">
+        <h1 style="margin:0;">Reuniões</h1>
+        <button class="btn" onclick="toggleForm('formReuniao')">+ Nova ata</button>
+      </div>
+      <p id="rgAvisoSql" class="hidden" style="background:#FBF3EC;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--graphite);margin:0 0 16px;">Ainda não consegui carregar as atas — falta rodar o SQL <b>atas-reunioes.sql</b> 1 vez no Supabase (SQL Editor &gt; New query &gt; colar &gt; Run &gt; Save).</p>
+      <form id="formReuniao" class="form-box hidden" style="max-width:640px;" onsubmit="salvarReuniao(event)">
+        <div style="display:flex;gap:10px;">
+          <input id="rgData" type="date" required style="flex:1;" />
+          <select id="rgTipo" style="flex:1;">
+            <option value="engenheiro">Engenheiro</option>
+            <option value="cliente">Cliente</option>
+            <option value="fornecedor">Fornecedor</option>
+            <option value="equipe">Equipe</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+        <input id="rgTitulo" required placeholder="Assunto da reunião (ex: Reunião com engenheiro — Delio)" style="margin-top:10px;" />
+        <select id="rgProjeto" style="margin-top:10px;"><option value="">Sem projeto vinculado</option></select>
+        <textarea id="rgParticipantes" rows="2" placeholder="Participantes, um por linha (ex: Engenheiro Paulo, Mirella, Sabrina)" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px;"></textarea>
+        <textarea id="rgDecidido" rows="4" placeholder="O que foi falado e decidido" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px;"></textarea>
+        <textarea id="rgPendencias" rows="3" placeholder="Pendências, uma por linha — ex: Enviar os 3 PDFs ao engenheiro · Gabriel · até 10/12" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:10px;"></textarea>
+        <input id="rgResponsaveis" placeholder="Responsáveis por cada pendência (opcional)" style="margin-top:10px;" />
+        <div class="form-actions" style="margin-top:10px;">
+          <button type="submit" class="btn">Salvar ata</button>
+          <button type="button" class="btn-ghost" onclick="cancelarReuniao()">Cancelar</button>
+        </div>
+      </form>
+      <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+        <input id="rgBusca" placeholder="Buscar por assunto ou pessoa..." style="flex:1;min-width:180px;" oninput="filtrarReunioes()" />
+        <select id="rgFiltroTipo" style="flex:1;min-width:180px;" onchange="filtrarReunioes()">
+          <option value="">Todos os tipos</option>
+          <option value="engenheiro">Engenheiro</option>
+          <option value="cliente">Cliente</option>
+          <option value="fornecedor">Fornecedor</option>
+          <option value="equipe">Equipe</option>
+          <option value="outro">Outro</option>
+        </select>
+      </div>
+      <div id="listaReunioes"></div>
     </section>
 
     <!-- ORÇAMENTOS -->

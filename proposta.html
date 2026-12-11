@@ -22,13 +22,15 @@
   .wrap{max-width:640px;margin:0 auto;padding:28px 16px 70px;}
   .tela{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 1px 2px rgba(33,28,24,.04),0 10px 30px -14px rgba(33,28,24,.14);}
 
-  .esc-capa{background:var(--paper);color:var(--ink);padding:34px 26px 28px;border-bottom:1.5px solid var(--terracotta);}
-  .esc-logo{width:72px;height:72px;object-fit:contain;border-radius:10px;background:#fff;padding:4px;margin-bottom:16px;}
-  .esc-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--terracotta);margin:0 0 8px;}
-  .esc-titulo{font-family:'Cormorant Garamond',Georgia,serif;font-size:34px;font-weight:600;line-height:1.15;margin:0 0 8px;}
-  .esc-cliente{font-size:14px;color:var(--graphite);margin:0 0 14px;}
-  .esc-tags{display:flex;gap:6px;flex-wrap:wrap;}
-  .esc-tag{background:#fff;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:11.5px;color:var(--graphite);}
+  .esc-capa{background:var(--terracotta);color:#fff;padding:40px 26px 30px;text-align:center;}
+  .esc-logo{width:110px;height:110px;object-fit:contain;margin:0 auto 14px;display:block;filter:brightness(0) invert(1);}
+  .esc-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.75);margin:0 0 8px;}
+  .esc-titulo{font-family:'Cormorant Garamond',Georgia,serif;font-size:34px;font-weight:600;line-height:1.15;margin:0 0 8px;color:#fff;}
+  .esc-cliente{font-size:14px;color:rgba(255,255,255,.85);margin:0 0 14px;}
+  .esc-tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;}
+  .esc-tag{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:5px 12px;font-size:11.5px;color:#fff;}
+  .capa-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--graphite);padding:12px 26px;border-bottom:1px solid var(--paper);background:#fff;}
+  .capa-meta b{color:var(--ink);}
 
   .bloco-p{padding:22px 26px;border-bottom:1px solid var(--paper);}
   .bloco-p:last-child{border-bottom:none;}
@@ -44,22 +46,24 @@
 
   .sobre-fotos{display:flex;gap:6px;margin-top:14px;}
   .sobre-foto{flex:1;height:64px;border-radius:8px;overflow:hidden;background:var(--paper) center/cover no-repeat;}
+  .sobre-nos{display:flex;gap:14px;align-items:flex-start;}
+  .sobre-foto-redonda{width:72px;height:72px;flex:none;border-radius:50%;background:var(--paper) center/cover no-repeat;border:2px solid var(--line);}
+  .sobre-nos p.txt{flex:1;min-width:0;}
 
   .galeria-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
   .galeria-item{border-radius:8px;overflow:hidden;aspect-ratio:1;background:var(--paper) center/cover no-repeat;}
 
-  .etapa-item{border-bottom:1px solid var(--paper);}
-  .etapa-item:last-child{border-bottom:none;}
-  .etapa-resumo{display:flex;align-items:center;gap:13px;padding:13px 0;cursor:pointer;list-style:none;}
-  .etapa-resumo::-webkit-details-marker{display:none;}
+  .etapas-linha{position:relative;margin-left:17px;padding-left:22px;border-left:2px solid var(--terracotta);}
+  .etapa-item{position:relative;padding-bottom:20px;}
+  .etapa-item:last-child{padding-bottom:0;}
+  .etapa-item::before{content:'';position:absolute;left:-29.5px;top:2px;width:13px;height:13px;border-radius:50%;background:var(--terracotta);border:2px solid #fff;box-shadow:0 0 0 1.5px var(--terracotta);}
+  .etapa-resumo{display:flex;align-items:center;gap:13px;padding:0 0 4px;list-style:none;}
   .etapa-num{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:14px;color:var(--terracotta);width:18px;flex-shrink:0;}
   .etapa-nome-linha{flex:1;min-width:0;}
   .etapa-nome-linha p{font-size:14px;font-weight:600;margin:0;}
   .etapa-nome-linha span{font-size:12px;color:var(--graphite);}
-  .etapa-saber-mais{font-size:12px;color:var(--terracotta);white-space:nowrap;display:flex;align-items:center;gap:3px;}
-  .etapa-chevron{transition:transform .15s;font-size:14px;}
-  .etapa-item[open] .etapa-chevron{transform:rotate(90deg);}
-  .etapa-corpo{padding:0 0 18px 31px;}
+  .etapa-corpo{padding:0;}
+  .etapa-prazo{font-size:11.5px;color:var(--terracotta);font-weight:600;margin:0 0 6px;}
   .etapa-corpo p.txt{font-size:13.5px;}
   .etapa-sub{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;margin:10px 0 6px;}
   .etapa-lista{margin:0 0 10px;padding-left:16px;font-size:13px;color:var(--graphite);line-height:1.75;}
@@ -87,6 +91,17 @@
   .bonus-lista{margin:0;padding-left:16px;font-size:13.5px;color:var(--graphite);line-height:1.85;}
 
   .fechamento-nota{font-size:13px;color:var(--graphite);text-align:center;font-style:italic;line-height:1.65;}
+  .assinatura{text-align:center;margin-top:14px;}
+  .assinatura p{font-family:'Cormorant Garamond',Georgia,serif;font-size:17px;font-weight:600;color:var(--ink);margin:0;}
+  .assinatura span{font-size:11.5px;color:var(--graphite);letter-spacing:.06em;text-transform:uppercase;}
+
+  .pacotes-grid{display:grid;grid-template-columns:1fr;gap:10px;}
+  @media(min-width:480px){ .pacotes-grid.tres{grid-template-columns:repeat(3,1fr);} }
+  .pacote-card{border:1px solid var(--line);border-radius:12px;padding:14px 15px;background:#fff;}
+  .pacote-card.destaque{border:2px solid var(--terracotta);}
+  .pacote-nome{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;}
+  .pacote-valor{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--terracotta);margin:0 0 8px;}
+  .pacote-itens{margin:0;padding-left:16px;font-size:12.5px;color:var(--graphite);line-height:1.8;}
 
   .aceite-botoes{display:flex;flex-direction:column;gap:10px;}
   .btn-aceitar{background:var(--terracotta);color:#fff;border:none;border-radius:10px;padding:15px;font-size:15px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
@@ -162,6 +177,18 @@ function imagemBloco(im){
   return `<div class="imagem-ref"><img src="${esc(im.url)}" loading="lazy" /></div>${im.legenda ? `<p class="imagem-ref-legenda">${esc(im.legenda)}</p>` : ''}`;
 }
 
+/* Pacotes da proposta: o RPC pode devolver p.pacotes (array de {nome, valor, ativo, itens}).
+   Sem ele, volta pro pacote único antigo (pacote_nome/pacote_valor + entregáveis). */
+function pacotesAtivos(p){
+  const lista = Array.isArray(p.pacotes) ? p.pacotes : [];
+  return lista.filter(pkg => pkg && pkg.ativo !== false && (pkg.nome || pkg.valor));
+}
+function itensPacote(pkg){
+  if(Array.isArray(pkg.itens)) return pkg.itens.map(x => String(x).trim()).filter(Boolean);
+  if(typeof pkg.itens === 'string') return pkg.itens.split('\n').map(x => x.trim()).filter(Boolean);
+  return [];
+}
+
 function renderizarProposta(p){
   const cont = document.getElementById('conteudo');
   const cfg = p.config || {};
@@ -184,18 +211,28 @@ function renderizarProposta(p){
     ${faixaAviso}
     <div class="tela">
       <div class="esc-capa">
-        <img class="esc-logo" src="${new URL('logo-sami.png', window.location.href).href}" alt="" onerror="this.style.display='none'" />
+        <img class="esc-logo" src="${new URL('logo-sami.png', window.location.href).href}" alt="SAMI Arquitetura e Interiores" onerror="this.style.display='none'" />
         <p class="esc-eyebrow">${esc(p.eyebrow || 'Proposta de Projeto')}</p>
         <h1 class="esc-titulo">${esc(p.titulo)}</h1>
         ${p.nome_destinatario ? `<p class="esc-cliente">${esc(p.nome_destinatario)}</p>` : ''}
         ${tags.length ? `<div class="esc-tags">${tags.map(t => `<span class="esc-tag">${esc(t)}</span>`).join('')}</div>` : ''}
       </div>
 
-      ${cfg.sobre_texto ? `
+      ${(p.numero || p.enviada_em || p.validade_dias) ? `
+      <div class="capa-meta">
+        ${p.numero ? `<span>Proposta nº <b>${esc(p.numero)}</b></span>` : '<span></span>'}
+        ${p.enviada_em ? `<span>Data: <b>${esc(fmtDataHora(p.enviada_em).split(' às ')[0])}</b></span>` : ''}
+        <span>Validade: <b>${p.expirada ? 'encerrada' : (p.validade_dias||30) + ' dias'}</b></span>
+      </div>` : ''}
+
+      ${((p.sobre_texto || cfg.sobre_texto) || p.sobre_foto_url || fotosEquipe.length) ? `
       <div class="bloco-p">
-        <p class="bloco-label">Sobre o escritório</p>
-        <p class="txt">${esc(cfg.sobre_texto)}</p>
-        ${fotosEquipe.length ? `<div class="sobre-fotos">${fotosEquipe.map(u => `<div class="sobre-foto" style="background-image:url('${esc(u)}');"></div>`).join('')}</div>` : ''}
+        <p class="bloco-label">Sobre nós</p>
+        <div class="sobre-nos">
+          ${p.sobre_foto_url ? `<div class="sobre-foto-redonda" style="background-image:url('${esc(p.sobre_foto_url)}');"></div>` : ''}
+          ${(p.sobre_texto || cfg.sobre_texto) ? `<p class="txt">${esc(p.sobre_texto || cfg.sobre_texto)}</p>` : ''}
+        </div>
+        ${!p.sobre_foto_url && fotosEquipe.length ? `<div class="sobre-fotos">${fotosEquipe.map(u => `<div class="sobre-foto" style="background-image:url('${esc(u)}');"></div>`).join('')}</div>` : ''}
       </div>` : ''}
 
       ${p.descricao || p.planta_url ? `
@@ -208,20 +245,23 @@ function renderizarProposta(p){
       ${(p.etapas||[]).length ? `
       <div class="bloco-p">
         <p class="bloco-label">Etapas do projeto</p>
+        <div class="etapas-linha">
         ${p.etapas.map((et,i) => `
           <div class="etapa-item">
-            <div class="etapa-resumo" style="cursor:default;">
+            <div class="etapa-resumo">
               <span class="etapa-num">${i+1}</span>
-              <span class="etapa-nome-linha"><p>${esc(et.nome)}</p><span>${esc(et.quando||'')}</span></span>
+              <span class="etapa-nome-linha"><p>${esc(et.nome)}</p></span>
             </div>
             <div class="etapa-corpo">
+              ${et.quando ? `<p class="etapa-prazo">Prazo: ${esc(et.quando)}</p>` : ''}
+              ${et.paragrafo ? `<p class="txt">${esc(et.paragrafo)}</p>` : ''}
               ${(et.imagens||[]).length===1 ? imagemBloco(et.imagens[0]) : ''}
               ${(et.imagens||[]).length>1 ? `<div class="grid-imagens">${et.imagens.map(im=>`<div class="imagem-ref"><img src="${esc(im.url)}" loading="lazy" />${im.legenda ? `<p class="imagem-ref-legenda">${esc(im.legenda)}</p>` : ''}</div>`).join('')}</div>` : ''}
-              ${et.paragrafo ? `<p class="txt">${esc(et.paragrafo)}</p>` : ''}
               ${(et.produtos||[]).length ? `<p class="etapa-sub">Produtos apresentados:</p><ul class="etapa-lista">${et.produtos.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
               ${et.nota ? `<div class="nota-suave">${esc(et.nota)}</div>` : ''}
             </div>
           </div>`).join('')}
+        </div>
       </div>` : ''}
 
       ${(p.galeria||[]).length ? `
@@ -232,12 +272,22 @@ function renderizarProposta(p){
 
       <div class="bloco-p">
         <p class="bloco-label">Investimento</p>
+        ${(() => { const ativos = pacotesAtivos(p); if(!ativos.length) return ''; return `
+        <div class="pacotes-grid ${ativos.length >= 3 ? 'tres' : ''}">
+          ${ativos.map((pkg,i) => `
+          <div class="pacote-card ${i===1 ? 'destaque' : ''}">
+            <p class="pacote-nome">${esc(pkg.nome)}</p>
+            <p class="pacote-valor">${pkg.valor ? fmtMoeda(pkg.valor) : 'Sob consulta'}</p>
+            ${itensPacote(pkg).length ? `<ul class="pacote-itens">${itensPacote(pkg).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+          </div>`).join('')}
+        </div>`; })()}
+        ${!pacotesAtivos(p).length ? `
         <div class="invest-topo">
           <span class="invest-nome">${esc(p.pacote_nome)}</span>
           <span class="invest-valor">${fmtMoeda(p.pacote_valor)}</span>
         </div>
+        ${(p.entregaveis||[]).length ? `<ul class="invest-lista">${p.entregaveis.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}` : ''}
         ${p.prazo_total_dias > 0 ? `<p class="invest-nota">Prazo estimado do início até a entrega final: <b>${textoQuandoPorDias(p.prazo_total_dias)}</b></p>` : ''}
-        ${(p.entregaveis||[]).length ? `<ul class="invest-lista">${p.entregaveis.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${p.invest_nota ? `<p class="invest-nota">${esc(p.invest_nota)}</p>` : ''}
         ${p.mostrar_visitas ? `
         <div class="visita-card">
@@ -267,15 +317,19 @@ function renderizarProposta(p){
         <ul class="bonus-lista">${p.bonus.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
       </div>` : ''}
 
-      ${cfg.entrega_texto ? `
+      ${(p.entrega_texto || cfg.entrega_texto) ? `
       <div class="bloco-p">
         <p class="bloco-label">Entrega do projeto</p>
-        <p class="txt">${esc(cfg.entrega_texto)}</p>
+        <p class="txt">${esc(p.entrega_texto || cfg.entrega_texto)}</p>
       </div>` : ''}
 
-      ${cfg.fechamento_texto ? `
+      ${(p.fechamento_texto || cfg.fechamento_texto) ? `
       <div class="bloco-p">
-        <p class="fechamento-nota">${esc(cfg.fechamento_texto)}</p>
+        <p class="fechamento-nota">${esc(p.fechamento_texto || cfg.fechamento_texto)}</p>
+        <div class="assinatura">
+          <p>Sabrina Coelho &amp; Mirella Sacha</p>
+          <span>SAMI Arquitetura &amp; Interiores</span>
+        </div>
       </div>` : ''}
 
       <div class="bloco-p">

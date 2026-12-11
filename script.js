@@ -284,7 +284,7 @@ function showLogin(){
 }
 
 /* ---------------- NAVEGAÇÃO ---------------- */
-const VIEWS = ['inicio','projetos','projeto-detalhe','clientes','cliente-detalhe','propostas','proposta-detalhe','conteudo','financeiro','fornecedores','equipe','config'];
+const VIEWS = ['inicio','projetos','projeto-detalhe','clientes','cliente-detalhe','propostas','proposta-detalhe','reunioes','conteudo','financeiro','fornecedores','equipe','config'];
 function navigate(view, opts){
   opts = opts || {};
   carregarCronometrosGlobais(); // reforça o aviso de cronômetro rodando a cada troca de tela
@@ -303,6 +303,7 @@ function navigate(view, opts){
   if(view==='projetos') trocarAbaProjetosModulo(subaba);
   if(view==='clientes') loadClientes();
   if(view==='propostas') loadPropostas();
+  if(view==='reunioes') loadReunioes();
   if(view==='conteudo') trocarAbaConteudo(subaba);
   if(view==='financeiro') trocarAbaFinanceiro(subaba);
   if(view==='fornecedores') loadFornecedores();
@@ -4070,6 +4071,139 @@ async function criarFornecedor(e){
 }
 async function excluirFornecedor(id){
   await excluirComConfirmacao('fornecedores', id, 'esse fornecedor', () => loadFornecedores());
+}
+
+/* ================= REUNIÕES — atas gerais =================
+   Reutiliza a mesma tabela das atas por projeto (`atas_reuniao`):
+   ata geral é a que tem projeto_id vazio; ata de projeto continua
+   aparecendo aqui também, com o nome do projeto. Título e tipo são
+   colunas novas (SQL atas-reunioes.sql); sem rodar o SQL, a tela
+   continua abrindo e o resto salva sem esses dois campos. */
+const TIPOS_ATA = { engenheiro:'Engenheiro', cliente:'Cliente', fornecedor:'Fornecedor', equipe:'Equipe', outro:'Outro' };
+let filtroAtaTexto = '', filtroAtaTipo = '';
+let _reuniaoEditandoId = null;
+let _tabelaAtasExiste = true;
+
+function tabelaAtasAusente(err){
+  if(!err) return false;
+  return err.code === 'PGRST205' || /relation .* does not exist|Could not find the table/i.test(err.message || '');
+}
+
+async function loadReunioes(){
+  const [{ data: atas, error: erroAtas }, { data: projetos }] = await Promise.all([
+    sb.from('atas_reuniao').select('*').order('data', { ascending: false }),
+    sb.from('projetos').select('id,nome').order('nome'),
+  ]);
+  if(erroAtas && tabelaAtasAusente(erroAtas)){
+    _tabelaAtasExiste = false;
+    window._atasReuniao = [];
+    document.getElementById('rgAvisoSql')?.classList.remove('hidden');
+  } else {
+    _tabelaAtasExiste = true;
+    document.getElementById('rgAvisoSql')?.classList.add('hidden');
+    if(checarErro({ error: erroAtas }, 'carregar atas')){ window._atasReuniao = []; }
+    else window._atasReuniao = atas || [];
+  }
+  const mapaProj = new Map((projetos||[]).map(p => [p.id, p.nome]));
+  window._atasReuniao.forEach(a => { a._projetoNome = a.projeto_id ? (mapaProj.get(a.projeto_id) || '') : ''; });
+  const selProj = document.getElementById('rgProjeto');
+  if(selProj){
+    const atual = selProj.value;
+    selProj.innerHTML = '<option value="">Sem projeto vinculado</option>' +
+      (projetos||[]).map(p => `<option value="${p.id}" ${p.id===atual?'selected':''}>${esc(p.nome)}</option>`).join('');
+  }
+  const campoData = document.getElementById('rgData');
+  if(campoData && !campoData.value && !_reuniaoEditandoId) campoData.value = dataLocalISO();
+  renderReunioes();
+}
+function filtrarReunioes(){
+  filtroAtaTexto = (document.getElementById('rgBusca').value || '').toLowerCase();
+  filtroAtaTipo = document.getElementById('rgFiltroTipo').value || '';
+  renderReunioes();
+}
+function quebras(s){ return esc(s || '').replace(/\n/g, '<br>'); }
+function renderReunioes(){
+  const cont = document.getElementById('listaReunioes');
+  if(!cont) return;
+  const lista = (window._atasReuniao||[]).filter(a =>
+    (!filtroAtaTipo || a.tipo === filtroAtaTipo) &&
+    (!filtroAtaTexto || [a.titulo, a.participantes, a.decisoes, a._projetoNome].filter(Boolean).join(' ').toLowerCase().includes(filtroAtaTexto)));
+  if(lista.length===0){
+    cont.innerHTML = (window._atasReuniao||[]).length===0
+      ? '<p class="muted">Nenhuma ata ainda — registre a primeira reunião.</p>'
+      : '<p class="muted">Nenhuma ata encontrada.</p>';
+    return;
+  }
+  cont.innerHTML = lista.map(a => {
+    const pendencias = (a.pendencias||'').split('\n').map(s => s.trim()).filter(Boolean);
+    return `
+      <div class="card" style="margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <p style="font-weight:600;margin:0 0 2px;font-size:14px;">${esc(a.titulo || ('Reunião · ' + fmtDataBR(a.data)))}</p>
+          <span style="display:flex;gap:10px;flex-shrink:0;"><button class="edit-link" onclick="abrirEdicaoReuniao('${a.id}')">editar</button><button class="remove-link" onclick="excluirReuniao('${a.id}')">remover</button></span>
+        </div>
+        <p style="font-size:12px;color:var(--graphite);margin:2px 0 0;">${fmtDataBR(a.data)}${a.tipo && TIPOS_ATA[a.tipo] ? ' · ' + TIPOS_ATA[a.tipo] : ''}${a._projetoNome ? ' · ' + esc(a._projetoNome) : ''}</p>
+        ${a.participantes ? `<p style="font-size:13px;color:var(--graphite);margin:8px 0 0;">${quebras(a.participantes)}</p>` : ''}
+        ${a.decisoes ? `<p style="font-size:13px;margin:8px 0 0;">${quebras(a.decisoes)}</p>` : ''}
+        ${pendencias.length ? `<p class="label" style="margin:10px 0 4px;">Pendências</p><ul style="margin:0;padding-left:18px;font-size:13px;">${pendencias.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+        ${a.responsaveis ? `<p style="font-size:12.5px;color:var(--graphite);margin:6px 0 0;">Responsáveis: ${esc(a.responsaveis)}</p>` : ''}
+      </div>`;
+  }).join('');
+}
+function abrirEdicaoReuniao(id){
+  const a = (window._atasReuniao||[]).find(x => x.id===id);
+  if(!a) return;
+  _reuniaoEditandoId = id;
+  document.getElementById('rgData').value = a.data || '';
+  document.getElementById('rgTipo').value = a.tipo || 'outro';
+  document.getElementById('rgTitulo').value = a.titulo || '';
+  document.getElementById('rgProjeto').value = a.projeto_id || '';
+  document.getElementById('rgParticipantes').value = a.participantes || '';
+  document.getElementById('rgDecidido').value = a.decisoes || '';
+  document.getElementById('rgPendencias').value = a.pendencias || '';
+  document.getElementById('rgResponsaveis').value = a.responsaveis || '';
+  toggleForm('formReuniao', true);
+  document.getElementById('formReuniao').scrollIntoView({ behavior:'smooth', block:'center' });
+}
+function cancelarReuniao(){
+  _reuniaoEditandoId = null;
+  document.getElementById('formReuniao').reset();
+  document.getElementById('rgData').value = dataLocalISO();
+  toggleForm('formReuniao', false);
+}
+async function salvarReuniao(e){
+  e.preventDefault();
+  if(!_tabelaAtasExiste){
+    alert('Falta rodar o SQL atas-reunioes.sql 1 vez no Supabase antes de salvar a primeira ata.');
+    return;
+  }
+  const base = {
+    data: document.getElementById('rgData').value,
+    participantes: document.getElementById('rgParticipantes').value.trim() || null,
+    decisoes: document.getElementById('rgDecidido').value.trim() || null,
+    pendencias: document.getElementById('rgPendencias').value.trim() || null,
+    responsaveis: document.getElementById('rgResponsaveis').value.trim() || null,
+    projeto_id: document.getElementById('rgProjeto').value || null,
+  };
+  const extras = {
+    titulo: document.getElementById('rgTitulo').value.trim(),
+    tipo: document.getElementById('rgTipo').value,
+  };
+  let resultado;
+  if(_reuniaoEditandoId){
+    resultado = await sb.from('atas_reuniao').update({ ...base, ...extras }).eq('id', _reuniaoEditandoId);
+    if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)) resultado = await sb.from('atas_reuniao').update(base).eq('id', _reuniaoEditandoId);
+    _reuniaoEditandoId = null;
+  } else {
+    resultado = await sb.from('atas_reuniao').insert({ ...base, ...extras });
+    if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)) resultado = await sb.from('atas_reuniao').insert(base);
+  }
+  if(checarErro(resultado, 'salvar ata')) return;
+  cancelarReuniao();
+  loadReunioes();
+}
+async function excluirReuniao(id){
+  await excluirComConfirmacao('atas_reuniao', id, 'essa ata', () => loadReunioes());
 }
 
 /* ================= ORÇAMENTOS ================= */
@@ -8786,6 +8920,58 @@ async function clonarModelosParaProposta(propostaId, tipo){
   }
 }
 
+/* ---- Pacotes da proposta (Pocket / Essencial / Premium) ---- */
+const PACOTES_PADRAO_PROPOSTA = ['Pocket', 'Essencial', 'Premium'];
+
+async function criarPacotesPadraoProposta(propostaId){
+  try{
+    const { data: existentes } = await sb.from('proposta_pacotes').select('id').eq('proposta_id', propostaId).limit(1);
+    if(existentes && existentes.length) return;
+    await sb.from('proposta_pacotes').insert(PACOTES_PADRAO_PROPOSTA.map((nome, i) => ({
+      proposta_id: propostaId, nome, valor: null, ordem: i, ativo: nome === 'Essencial', itens: '',
+    })));
+  }catch(e){ /* tabela ainda não existe (SQL não rodado) — vale o pacote único */ }
+}
+
+async function carregarPacotesProposta(propostaId){
+  try{
+    const { data, error } = await sb.from('proposta_pacotes').select('*').eq('proposta_id', propostaId).order('ordem');
+    if(error) return { ok: false, pacotes: [] };
+    return { ok: true, pacotes: data || [] };
+  }catch(e){ return { ok: false, pacotes: [] }; }
+}
+
+function renderPacotesEditor(pacotes){
+  const cont = document.getElementById('pdPacotesEditor');
+  cont.innerHTML = pacotes.map(pk => `
+    <div class="card" data-pacote-id="${pk.id}" style="margin-bottom:10px;background:var(--paper);">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:8px;cursor:pointer;">
+        <input type="checkbox" class="pk-ativo" ${pk.ativo ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--terracotta);" />
+        Mostrar este pacote pro cliente
+      </label>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <input class="pk-nome" value="${esc(pk.nome || '')}" placeholder="Nome do pacote — ex: Pocket" style="flex:2;" />
+        <input class="pk-valor" value="${pk.valor ? String(pk.valor).replace('.',',') : ''}" placeholder="Valor — ex: 8258" style="flex:1;" />
+      </div>
+      <textarea class="pk-itens" rows="3" placeholder="Itens inclusos, um por linha — ex: Levantamento e diagnóstico" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;">${esc(pk.itens || '')}</textarea>
+    </div>`).join('');
+}
+
+async function salvarPacotesProposta(){
+  const cards = Array.from(document.querySelectorAll('#pdPacotesEditor [data-pacote-id]'));
+  for(const card of cards){
+    const valor = card.querySelector('.pk-valor').value.trim();
+    const resultado = await sb.from('proposta_pacotes').update({
+      nome: card.querySelector('.pk-nome').value.trim() || 'Pacote',
+      valor: valor ? (parseValorBR(valor) || null) : null,
+      ativo: card.querySelector('.pk-ativo').checked,
+      itens: card.querySelector('.pk-itens').value.trim() || null,
+    }).eq('id', card.dataset.pacoteId);
+    if(resultado && resultado.error) return resultado;
+  }
+  return { error: null };
+}
+
 async function uploadImagemProposta(file){
   const ext = file.name.split('.').pop();
   const nomeArquivo = `${crypto.randomUUID ? crypto.randomUUID() : Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
@@ -8864,6 +9050,7 @@ async function criarProposta(e){
   if(checarErro(resultado, 'criar proposta')) return;
 
   await clonarModelosParaProposta(resultado.data.id, tipo);
+  await criarPacotesPadraoProposta(resultado.data.id);
 
   e.target.reset();
   alternarDestinatarioProposta('lead');
@@ -8877,11 +9064,12 @@ let dadosPropostaAtual = null;
 
 async function loadPropostaDetalhe(propostaId){
   propostaAtualId = propostaId;
-  const [{ data: p }, { data: etapas }, { data: entregaveis }, { data: bonus }] = await Promise.all([
+  const [{ data: p }, { data: etapas }, { data: entregaveis }, { data: bonus }, pacotesRes] = await Promise.all([
     sb.from('propostas').select('*, clientes(nome_completo)').eq('id', propostaId).single(),
     sb.from('proposta_etapas').select('*, proposta_etapa_produtos(id,texto,ordem), proposta_etapa_imagens(id,url,legenda,ordem)').eq('proposta_id', propostaId).order('ordem'),
     sb.from('proposta_entregaveis').select('*').eq('proposta_id', propostaId).order('ordem'),
     sb.from('proposta_bonus').select('*').eq('proposta_id', propostaId).order('ordem'),
+    carregarPacotesProposta(propostaId),
   ]);
   if(!p){ navigate('propostas'); return; }
   dadosPropostaAtual = p;
@@ -8916,14 +9104,40 @@ async function loadPropostaDetalhe(propostaId){
   document.getElementById('ppTipo').value = p.tipo;
   document.getElementById('ppEyebrow').value = p.eyebrow || '';
   document.getElementById('ppTituloInput').value = p.titulo || '';
+  document.getElementById('ppNumero').value = p.numero || '';
   document.getElementById('ppTags').value = p.tags || '';
   document.getElementById('ppDescricao').value = p.descricao || '';
+  document.getElementById('ppSobreTexto').value = p.sobre_texto || '';
+  document.getElementById('ppSobreFotoPreview').innerHTML = p.sobre_foto_url
+    ? `<div class="proj-thumb" style="background-image:url('${esc(p.sobre_foto_url)}');height:110px;"></div>`
+    : '<p class="muted" style="font-size:12px;">Nenhuma foto enviada ainda — vale a foto do escritório.</p>';
+  document.getElementById('ppEntregaTexto').value = p.entrega_texto || '';
+  document.getElementById('ppFechamentoTexto').value = p.fechamento_texto || '';
   document.getElementById('ppPlantaLegenda').value = p.planta_legenda || '';
   document.getElementById('ppPlantaPreview').innerHTML = p.planta_url
     ? `<div class="proj-thumb" style="background-image:url('${esc(p.planta_url)}');height:110px;"></div>`
     : '<p class="muted" style="font-size:12px;">Nenhuma planta enviada ainda.</p>';
   document.getElementById('ppPacoteNome').value = p.pacote_nome || '';
   document.getElementById('ppPacoteValor').value = p.pacote_valor ? String(p.pacote_valor).replace('.',',') : '';
+  // Pacotes (3): se a tabela existe, usa o editor de pacotes e esconde o pacote único;
+  // se o SQL ainda não foi rodado, mostra o aviso e vale o pacote único de sempre.
+  let pacotes = pacotesRes.ok ? (pacotesRes.pacotes || []) : [];
+  if(pacotesRes.ok && pacotes.length === 0){
+    await criarPacotesPadraoProposta(propostaId);
+    const recarregado = await carregarPacotesProposta(propostaId);
+    if(recarregado.ok) pacotes = recarregado.pacotes || [];
+    // Se a proposta já tinha pacote único, ele vira o Essencial.
+    const essencial = pacotes.find(pk => pk.nome === 'Essencial');
+    if(essencial && p.pacote_nome){
+      await sb.from('proposta_pacotes').update({ nome: p.pacote_nome, valor: p.pacote_valor || null, ativo: true }).eq('id', essencial.id);
+      essencial.nome = p.pacote_nome; essencial.valor = p.pacote_valor; essencial.ativo = true;
+    }
+  }
+  window._pacotesProposta = pacotesRes.ok ? pacotes : null;
+  document.getElementById('pdPacotesAviso').classList.toggle('hidden', pacotesRes.ok);
+  if(!pacotesRes.ok) document.getElementById('pdPacotesAviso').textContent = 'Os 3 pacotes precisam do SQL proposta-pacotes.sql rodado 1 vez no Supabase — por enquanto, vale o pacote único abaixo.';
+  document.getElementById('ppPacoteLegado').classList.toggle('hidden', pacotesRes.ok);
+  if(pacotesRes.ok) renderPacotesEditor(pacotes);
   document.getElementById('ppInvestNota').value = p.invest_nota || '';
   const prazoTotalDias = (etapas||[]).reduce((soma, et) => soma + (et.quando_dias || 0), 0);
   document.getElementById('pdPrazoCalculado').textContent = prazoTotalDias > 0
@@ -8982,18 +9196,32 @@ function alternarBonusProposta(){
 
 async function salvarProposta(e){
   e.preventDefault();
-  const valorPacote = document.getElementById('ppPacoteValor').value.trim();
   const valorVisita = document.getElementById('ppVisitaValor').value.trim();
+  const temPacotes = Array.isArray(window._pacotesProposta);
 
-  const resultado = await sb.from('propostas').update({
+  // Pacote único antigo continua alimentando a lista de propostas; quando os
+  // 3 pacotes existem, ele passa a refletir o primeiro pacote ligado (o Essencial).
+  let pacoteNome = document.getElementById('ppPacoteNome').value.trim() || 'Pacote';
+  let pacoteValor = document.getElementById('ppPacoteValor').value.trim();
+  if(temPacotes){
+    const cards = Array.from(document.querySelectorAll('#pdPacotesEditor [data-pacote-id]'));
+    const ativo = cards.find(c => c.querySelector('.pk-ativo').checked);
+    const primeiro = ativo || cards[0];
+    if(primeiro){
+      pacoteNome = primeiro.querySelector('.pk-nome').value.trim() || 'Pacote';
+      pacoteValor = primeiro.querySelector('.pk-valor').value.trim();
+    }
+  }
+
+  const campos = {
     tipo: document.getElementById('ppTipo').value,
     eyebrow: document.getElementById('ppEyebrow').value.trim() || 'Proposta de Projeto',
     titulo: document.getElementById('ppTituloInput').value.trim(),
     tags: document.getElementById('ppTags').value.trim() || null,
     descricao: document.getElementById('ppDescricao').value.trim() || null,
     planta_legenda: document.getElementById('ppPlantaLegenda').value.trim() || null,
-    pacote_nome: document.getElementById('ppPacoteNome').value.trim() || 'Pacote',
-    pacote_valor: valorPacote ? (parseValorBR(valorPacote) || 0) : 0,
+    pacote_nome: pacoteNome,
+    pacote_valor: pacoteValor ? (parseValorBR(pacoteValor) || 0) : 0,
     invest_nota: document.getElementById('ppInvestNota').value.trim() || null,
     mostrar_visitas: document.getElementById('ppMostrarVisitas').checked,
     visita_nome: document.getElementById('ppVisitaNome').value.trim() || null,
@@ -9004,13 +9232,40 @@ async function salvarProposta(e){
     pgto_nota: document.getElementById('ppPgtoNota').value.trim() || null,
     mostrar_bonus: document.getElementById('ppMostrarBonus').checked,
     validade_dias: Number(document.getElementById('ppValidadeDias').value) || 30,
-  }).eq('id', propostaAtualId);
+  };
+  // Campos novos do redesign (precisam do SQL proposta-pacotes.sql); sem eles,
+  // salva só os campos antigos, como o sistema já faz em outros módulos.
+  const camposNovos = {
+    numero: document.getElementById('ppNumero').value.trim() || null,
+    sobre_texto: document.getElementById('ppSobreTexto').value.trim() || null,
+    entrega_texto: document.getElementById('ppEntregaTexto').value.trim() || null,
+    fechamento_texto: document.getElementById('ppFechamentoTexto').value.trim() || null,
+  };
+  let resultado = await sb.from('propostas').update({ ...campos, ...camposNovos }).eq('id', propostaAtualId);
+  if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)){
+    resultado = await sb.from('propostas').update(campos).eq('id', propostaAtualId);
+  }
   if(checarErro(resultado, 'salvar proposta')) return;
+
+  if(temPacotes){
+    const resPacotes = await salvarPacotesProposta();
+    if(resPacotes && resPacotes.error){ checarErro(resPacotes, 'salvar pacotes'); return; }
+  }
 
   const arquivoPlanta = document.getElementById('ppPlantaArquivo').files[0];
   if(arquivoPlanta){
     const url = await uploadImagemProposta(arquivoPlanta);
     if(url) await sb.from('propostas').update({ planta_url: url }).eq('id', propostaAtualId);
+  }
+  const arquivoSobre = document.getElementById('ppSobreFotoArquivo').files[0];
+  if(arquivoSobre){
+    const url = await uploadImagemProposta(arquivoSobre);
+    if(url){
+      const resFoto = await sb.from('propostas').update({ sobre_foto_url: url }).eq('id', propostaAtualId);
+      if(resFoto && resFoto.error && erroColunaAusenteConteudo(resFoto.error)){
+        alert('A foto do Sobre nós precisa do SQL proposta-pacotes.sql rodado no Supabase — o resto foi salvo.');
+      }
+    }
   }
 
   const aviso = document.getElementById('pdPropSalvo');
