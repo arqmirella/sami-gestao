@@ -132,6 +132,8 @@ const SUPABASE_URL = "https://kyawrtkhgheqjgofjnti.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_-hD_wTqLCMlLQct3DBTFZw_UvIvLHap";
 
 function esc(s){ return (s==null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+/* Texto com negrito simples: escapa tudo, mas permite <b> e <strong> digitados na nota da etapa. */
+function htmlBasico(s){ return esc(s).replace(/&lt;(\/?)(b|strong)&gt;/gi, '<$1$2>'); }
 function fmtMoeda(v){ return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
 function textoQuandoPorDias(dias){
   const n = Number(dias);
@@ -225,14 +227,13 @@ function renderizarProposta(p){
         <span>Validade: <b>${p.expirada ? 'encerrada' : (p.validade_dias||30) + ' dias'}</b></span>
       </div>` : ''}
 
-      ${((p.sobre_texto || cfg.sobre_texto) || p.sobre_foto_url || fotosEquipe.length) ? `
+      ${((p.sobre_texto || cfg.sobre_texto) || fotosEquipe.length) ? `
       <div class="bloco-p">
         <p class="bloco-label">Sobre nós</p>
         <div class="sobre-nos">
-          ${p.sobre_foto_url ? `<div class="sobre-foto-redonda" style="background-image:url('${esc(p.sobre_foto_url)}');"></div>` : ''}
           ${(p.sobre_texto || cfg.sobre_texto) ? `<p class="txt">${esc(p.sobre_texto || cfg.sobre_texto)}</p>` : ''}
         </div>
-        ${!p.sobre_foto_url && fotosEquipe.length ? `<div class="sobre-fotos">${fotosEquipe.map(u => `<div class="sobre-foto" style="background-image:url('${esc(u)}');"></div>`).join('')}</div>` : ''}
+        ${fotosEquipe.length ? `<div class="sobre-fotos">${fotosEquipe.map(u => `<div class="sobre-foto" style="background-image:url('${esc(u)}');"></div>`).join('')}</div>` : ''}
       </div>` : ''}
 
       ${p.descricao || p.planta_url ? `
@@ -258,7 +259,7 @@ function renderizarProposta(p){
               ${(et.imagens||[]).length===1 ? imagemBloco(et.imagens[0]) : ''}
               ${(et.imagens||[]).length>1 ? `<div class="grid-imagens">${et.imagens.map(im=>`<div class="imagem-ref"><img src="${esc(im.url)}" loading="lazy" />${im.legenda ? `<p class="imagem-ref-legenda">${esc(im.legenda)}</p>` : ''}</div>`).join('')}</div>` : ''}
               ${(et.produtos||[]).length ? `<p class="etapa-sub">Produtos apresentados:</p><ul class="etapa-lista">${et.produtos.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-              ${et.nota ? `<div class="nota-suave">${esc(et.nota)}</div>` : ''}
+              ${et.nota ? `<div class="nota-suave">${htmlBasico(et.nota)}</div>` : ''}
             </div>
           </div>`).join('')}
         </div>

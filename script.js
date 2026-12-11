@@ -8950,8 +8950,17 @@ function renderPacotesEditor(pacotes){
         Mostrar este pacote pro cliente
       </label>
       <div style="display:flex;gap:8px;margin-bottom:8px;">
-        <input class="pk-nome" value="${esc(pk.nome || '')}" placeholder="Nome do pacote — ex: Pocket" style="flex:2;" />
-        <input class="pk-valor" value="${pk.valor ? String(pk.valor).replace('.',',') : ''}" placeholder="Valor — ex: 8258" style="flex:1;" />
+        <div style="flex:2;">
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Tipo do pacote</label>
+          <select class="pk-nome" style="width:100%;">
+            ${['Pocket','Essencial','Premium'].map(n => `<option value="${n}" ${pk.nome === n ? 'selected' : ''}>${n}</option>`).join('')}
+            ${!['Pocket','Essencial','Premium'].includes(pk.nome) && pk.nome ? `<option value="${esc(pk.nome)}" selected>${esc(pk.nome)}</option>` : ''}
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Valor (R$)</label>
+          <input class="pk-valor" value="${pk.valor ? String(pk.valor).replace('.',',') : ''}" placeholder="ex: 8258" style="width:100%;" />
+        </div>
       </div>
       <textarea class="pk-itens" rows="3" placeholder="Itens inclusos, um por linha — ex: Levantamento e diagnóstico" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-family:inherit;">${esc(pk.itens || '')}</textarea>
     </div>`).join('');
@@ -9108,9 +9117,6 @@ async function loadPropostaDetalhe(propostaId){
   document.getElementById('ppTags').value = p.tags || '';
   document.getElementById('ppDescricao').value = p.descricao || '';
   document.getElementById('ppSobreTexto').value = p.sobre_texto || '';
-  document.getElementById('ppSobreFotoPreview').innerHTML = p.sobre_foto_url
-    ? `<div class="proj-thumb" style="background-image:url('${esc(p.sobre_foto_url)}');height:110px;"></div>`
-    : '<p class="muted" style="font-size:12px;">Nenhuma foto enviada ainda — vale a foto do escritório.</p>';
   document.getElementById('ppEntregaTexto').value = p.entrega_texto || '';
   document.getElementById('ppFechamentoTexto').value = p.fechamento_texto || '';
   document.getElementById('ppPlantaLegenda').value = p.planta_legenda || '';
@@ -9256,16 +9262,6 @@ async function salvarProposta(e){
   if(arquivoPlanta){
     const url = await uploadImagemProposta(arquivoPlanta);
     if(url) await sb.from('propostas').update({ planta_url: url }).eq('id', propostaAtualId);
-  }
-  const arquivoSobre = document.getElementById('ppSobreFotoArquivo').files[0];
-  if(arquivoSobre){
-    const url = await uploadImagemProposta(arquivoSobre);
-    if(url){
-      const resFoto = await sb.from('propostas').update({ sobre_foto_url: url }).eq('id', propostaAtualId);
-      if(resFoto && resFoto.error && erroColunaAusenteConteudo(resFoto.error)){
-        alert('A foto do Sobre nós precisa do SQL proposta-pacotes.sql rodado no Supabase — o resto foi salvo.');
-      }
-    }
   }
 
   const aviso = document.getElementById('pdPropSalvo');
