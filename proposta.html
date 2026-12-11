@@ -10,7 +10,7 @@
 <style>
   :root{
     --paper:#F6F2EC; --ink:#211C18; --graphite:#5C554C; --line:#E3DACD;
-    --terracotta:#C1602E; --terracottaDark:#A94E24; --sage:#5C6E5A; --clay:#9C6B4F; --alert:#8B3A2B;
+    --terracotta:#AC7455; --terracottaDark:#926348; --sage:#5C6E5A; --clay:#9C6B4F; --alert:#8B3A2B;
   }
   *{box-sizing:border-box;}
   body{margin:0;background:var(--paper);color:var(--ink);font-family:'Inter',sans-serif;}
@@ -98,6 +98,9 @@
   .pacotes-grid{display:grid;grid-template-columns:1fr;gap:10px;}
   @media(min-width:480px){ .pacotes-grid.tres{grid-template-columns:repeat(3,1fr);} }
   .pacote-card{border:1px solid var(--line);border-radius:12px;padding:14px 15px;background:#fff;}
+  .pacote-card.tom-1{background:#FDFBF8;}
+  .pacote-card.tom-2{background:#F3EAE0;}
+  .pacote-card.tom-3{background:#EBDDCF;}
   .pacote-card.destaque{border:2px solid var(--terracotta);}
   .pacote-nome{font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px;}
   .pacote-valor{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;color:var(--terracotta);margin:0 0 8px;}
@@ -274,7 +277,7 @@ function renderizarProposta(p){
         ${(() => { const ativos = pacotesAtivos(p); if(!ativos.length) return ''; return `
         <div class="pacotes-grid ${ativos.length >= 3 ? 'tres' : ''}">
           ${ativos.map((pkg,i) => `
-          <div class="pacote-card ${i===1 ? 'destaque' : ''}">
+          <div class="pacote-card tom-${Math.min(i,2)+1} ${i===1 ? 'destaque' : ''}">
             <p class="pacote-nome">${esc(pkg.nome)}</p>
             <p class="pacote-valor">${pkg.valor ? fmtMoeda(pkg.valor) : 'Sob consulta'}</p>
             ${itensPacote(pkg).length ? `<ul class="pacote-itens">${itensPacote(pkg).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : ''}

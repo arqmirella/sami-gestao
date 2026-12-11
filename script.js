@@ -135,7 +135,7 @@ body{margin:0;background:#fff;color:#2d2823;font-family:Inter,Arial,sans-serif;f
 .timbre td{padding:0 0 12px;vertical-align:bottom;}
 .timbre img{height:56px;max-width:220px;object-fit:contain;display:block;}
 .timbre .dados{text-align:right;font-family:'IBM Plex Mono',Consolas,monospace;font-size:10px;line-height:1.55;color:#5C554C;}
-h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;color:#C1602E;margin:30px 0 10px;line-height:1.25;}
+h1{font-family:'Space Grotesk',Arial,sans-serif;font-size:26px;font-weight:600;color:#AC7455;margin:30px 0 10px;line-height:1.25;}
 h2{font-family:'IBM Plex Mono',Consolas,monospace;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#211C18;margin:28px 0 8px;}
 p{margin:0 0 12px;}
 table{width:100%;border-collapse:collapse;}
@@ -145,7 +145,7 @@ td{padding:5px 0;vertical-align:top;border-bottom:.5px solid #E3DACD;}
 .rodape td{border:none;padding:7px 0 0;font-family:'IBM Plex Mono',Consolas,monospace;font-size:9px;color:#8a8176;}
 .rodape td:first-child{width:72%;}
 .rodape td:last-child{text-align:right;white-space:nowrap;}
-a{color:#9C4A22;}
+a{color:#926348;}
 @media print{
   .folha{padding:0 0 14mm;max-width:none;}
   .rodape{position:fixed;left:0;right:0;bottom:0;margin:0;background:#fff;}
@@ -1675,7 +1675,7 @@ function prioridadeEtiqueta(t){
   if(p === 'normal') return '';
   return `<span class="qd-etiq qd-etiq-prio-${p}">${PRIORIDADE_LABEL[p]}</span>`;
 }
-const QUADRO_CORES = ['#C1602E','#5C6E5A','#7A5C8E','#4A7A8C','#9C6B4F','#8B3A2B','#3E4A3E'];
+const QUADRO_CORES = ['#AC7455','#5C6E5A','#7A5C8E','#4A7A8C','#9C6B4F','#8B3A2B','#3E4A3E'];
 const QUADRO_FEITOS_VISIVEIS = 8;
 
 let quadro = { projetoId:null, schema:true, tarefas:[], resp:new Map(), etapas:[], ambientes:[], equipe:[] };
@@ -4295,7 +4295,7 @@ async function loadEquipe(){
   await renderHorasPorProjeto();
 }
 
-const CORES_PESSOA = ['#C1602E','#5C6E5A','#9C6B4F','#3E4A3E','#8B3A2B','#7A5C8E','#4A7A8C'];
+const CORES_PESSOA = ['#AC7455','#5C6E5A','#9C6B4F','#3E4A3E','#8B3A2B','#7A5C8E','#4A7A8C'];
 
 async function renderHorasPorProjeto(){
   // 4.7 — horas por projeto somadas como SAMI, sem separar por pessoa.
@@ -4313,7 +4313,7 @@ async function renderHorasPorProjeto(){
   if(charts.horasProjeto) charts.horasProjeto.destroy();
   charts.horasProjeto = new Chart(document.getElementById('chartHorasProjeto'), {
     type: 'bar',
-    data: { labels: registros.map(r => r.projeto_nome), datasets: [{ label: 'SAMI', data: registros.map(r => r.horas), backgroundColor: '#C1602E' }] },
+    data: { labels: registros.map(r => r.projeto_nome), datasets: [{ label: 'SAMI', data: registros.map(r => r.horas), backgroundColor: '#AC7455' }] },
     options: {
       indexAxis: 'y',
       plugins: { legend: { display: false } },
@@ -4959,7 +4959,7 @@ function abrirRedesConteudo(){
         <button type="button" class="remove-link" onclick="excluirRedeConteudo('${r.id}')">remover</button>
       </div>`).join('')}
     <form class="pl-rede-nova" onsubmit="criarRedeSocial(event)">
-      <input id="rsCor" type="color" value="#C1602E" aria-label="Cor" />
+      <input id="rsCor" type="color" value="#AC7455" aria-label="Cor" />
       <input id="rsNome" class="pl-in" required maxlength="60" placeholder="Nova rede (ex: Pinterest, Facebook)" />
       <button type="submit" class="btn">Adicionar</button>
     </form>
@@ -5107,7 +5107,7 @@ async function excluirIdeia(id){
 
 /* ================= CRONOGRAMA (Gantt) ================= */
 const CORES_STATUS_GANTT = { pendente: 'var(--clay)', em_andamento: 'var(--terracotta)', concluida: 'var(--sage)' };
-const CORES_STATUS_GANTT_HEX = { pendente: '#9C6B4F', em_andamento: '#C1602E', concluida: '#5C6E5A' };
+const CORES_STATUS_GANTT_HEX = { pendente: '#9C6B4F', em_andamento: '#AC7455', concluida: '#5C6E5A' };
 
 async function loadCronograma(){
   const { data: projetos } = await sb.from('projetos').select('id,nome,status').order('nome');
@@ -8037,7 +8037,7 @@ async function loadProdutividadeProjeto(){
       <div class="bar" style="height:8px;"><div style="width:${Math.min(100,pctConsumo)}%;background:${corConsumo};"></div></div>
 
       ${vaiEstourar ? `
-        <div style="background:rgba(193,96,46,.10);border-radius:9px;padding:12px 14px;margin-top:14px;">
+        <div style="background:rgba(172,116,85,.10);border-radius:9px;padding:12px 14px;margin-top:14px;">
           <p style="margin:0;font-size:13px;font-weight:600;color:var(--terracotta);">Ritmo aponta estouro de horas</p>
           <p style="margin:3px 0 0;font-size:12.5px;color:var(--graphite);">No ritmo atual (${Math.round(pctConcluido*100)}% das tarefas concluídas), o projeto terminaria com cerca de ${projecaoFinal.toFixed(0)}h — acima das ${horasProjetadasTotal.toFixed(1).replace('.',',')}h estimadas.</p>
         </div>` : ''}
@@ -8114,13 +8114,13 @@ async function loadProdutividadeProjeto(){
       </table>
     </div>`}`;
 
-  const CORES_GRAF = ['#C1602E','#5C6E5A','#9C6B4F','#3E4A3E','#8B3A2B','#7A5C8E','#4A7A8C','#B08968'];
+  const CORES_GRAF = ['#AC7455','#5C6E5A','#9C6B4F','#3E4A3E','#8B3A2B','#7A5C8E','#4A7A8C','#B08968'];
   const emHoras = m => [...m.values()].map(s => Math.round((s/3600)*10)/10);
 
   if(charts.prodEtapa) charts.prodEtapa.destroy();
   charts.prodEtapa = new Chart(document.getElementById('chartProdEtapa'), {
     type:'bar',
-    data:{ labels:[...porEtapa.keys()], datasets:[{ data: emHoras(porEtapa), backgroundColor:'#C1602E' }]},
+    data:{ labels:[...porEtapa.keys()], datasets:[{ data: emHoras(porEtapa), backgroundColor:'#AC7455' }]},
     options:{indexAxis:'y', plugins:{legend:{display:false}}, scales:{x:{grid:{color:'#EFEAE1'}},y:{grid:{display:false}}}}
   });
 
@@ -9077,10 +9077,9 @@ let dadosPropostaAtual = null;
 
 async function loadPropostaDetalhe(propostaId){
   propostaAtualId = propostaId;
-  const [{ data: p }, { data: etapas }, { data: entregaveis }, { data: bonus }, pacotesRes] = await Promise.all([
+  const [{ data: p }, { data: etapas }, { data: bonus }, pacotesRes] = await Promise.all([
     sb.from('propostas').select('*, clientes(nome_completo)').eq('id', propostaId).single(),
     sb.from('proposta_etapas').select('*, proposta_etapa_produtos(id,texto,ordem), proposta_etapa_imagens(id,url,legenda,ordem)').eq('proposta_id', propostaId).order('ordem'),
-    sb.from('proposta_entregaveis').select('*').eq('proposta_id', propostaId).order('ordem'),
     sb.from('proposta_bonus').select('*').eq('proposta_id', propostaId).order('ordem'),
     carregarPacotesProposta(propostaId),
   ]);
@@ -9183,14 +9182,6 @@ async function loadPropostaDetalhe(propostaId){
         <button type="button" class="btn-ghost" title="Mover pra baixo" style="padding:4px 7px;" onclick="moverEtapaProposta('${et.id}',1)">↓</button>
         <button type="button" class="remove-link" onclick="excluirComConfirmacao('proposta_etapas','${et.id}','essa etapa', () => loadPropostaDetalhe('${propostaId}'))">excluir</button>
       </div>
-    </div>`).join('');
-
-  document.getElementById('pdEntregaveisLista').innerHTML = (entregaveis||[]).length===0
-    ? '<p class="muted" style="font-size:12.5px;">Nenhum entregável cadastrado ainda.</p>'
-    : entregaveis.map(x => `
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
-      <span style="flex:1;font-size:13px;">${esc(x.texto)}</span>
-      <button type="button" class="remove-link" onclick="excluirComConfirmacao('proposta_entregaveis','${x.id}','esse entregável', () => loadPropostaDetalhe('${propostaId}'))">remover</button>
     </div>`).join('');
 
   document.getElementById('pdBonusLista').innerHTML = (bonus||[]).length===0
@@ -9399,18 +9390,7 @@ async function removerImagemEtapaProposta(imagemId, etapaId){
   abrirModalEditarEtapaProposta(etapaId);
 }
 
-/* ---- Entregáveis e bônus (listas simples) ---- */
-async function adicionarEntregavelProposta(){
-  const texto = document.getElementById('npEntregavelTexto').value.trim();
-  if(!texto) return;
-  const { data: existentes } = await sb.from('proposta_entregaveis').select('ordem').eq('proposta_id', propostaAtualId).order('ordem',{ascending:false}).limit(1);
-  const proximaOrdem = existentes && existentes[0] ? existentes[0].ordem + 1 : 0;
-  const resultado = await sb.from('proposta_entregaveis').insert({ proposta_id: propostaAtualId, texto, ordem: proximaOrdem });
-  if(checarErro(resultado, 'adicionar entregável')) return;
-  document.getElementById('npEntregavelTexto').value = '';
-  loadPropostaDetalhe(propostaAtualId);
-}
-
+/* ---- Bônus (lista simples) ---- */
 async function adicionarBonusProposta(){
   const texto = document.getElementById('npBonusTexto').value.trim();
   if(!texto) return;
