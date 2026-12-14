@@ -3966,10 +3966,11 @@ function statusEfetivoGenerico(item){
 async function loadFluxoCaixa(){
   await ensureChartJs();
   renderPainelHoje();
-  const [{ data: parcelas }, { data: despesas }, { data: comissoes }, { data: configData }, { data: socios }] = await Promise.all([
+  const [{ data: parcelas }, { data: despesas }, { data: comissoes }, { data: despesasFixas }, { data: configData }, { data: socios }] = await Promise.all([
     sb.from('financeiro_parcelas').select('valor,vencimento,status'),
-    sb.from('despesas').select('valor,vencimento,status'),
-    sb.from('comissoes_rt').select('valor,status,data_recebimento'),
+    sb.from('despesas').select('valor,vencimento,status,categoria,despesa_fixa_id'),
+    sb.from('comissoes_rt').select('valor,status,data_recebimento,data_prevista'),
+    sb.from('despesas_fixas').select('id,valor,dia_vencimento,ativa').eq('ativa', true),
     sb.from('config_financeiro').select('meta_mensal').eq('id', 1).maybeSingle(),
     sb.from('socios').select('*').order('ordem'),
   ]);
@@ -4056,6 +4057,146 @@ async function loadFluxoCaixa(){
         <td style="font-weight:600;color:${lucro>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(lucro)}</td>
       </tr>`;
     }).join('');
+
+  renderPrevistoFinanceiro(parcelas || [], despesas || [], comissoes || [], despesasFixas || []);
+  renderDRE(parcelas || [], despesas || [], comissoes || []);
+}
+
+/* Previsto dos próximos 6 meses: pendências por vencimento, atrasado no mês
+   atual e despesas fixas projetadas sem lançar nada de verdade. */
+function renderPrevistoFinanceiro(parcelas, despesas, comissoes, despesasFixas){
+  const cont = document.getElementById('blocoPrevistoFinanceiro');
+  if(!cont) return;
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const hojeStr = dataLocalISO(hoje);
+  const mesesPrev = [];
+  for(let i = 0; i < 6; i++){
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1);
+    mesesPrev.push({
+      chave: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,
+      label: d.toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}),
+      receber: 0, pagar: 0, atrasadoReceber: 0, atrasadoPagar: 0,
+    });
+  }
+  const indiceMes = dataStr => {
+    if(!dataStr) return 0;
+    const chave = String(dataStr).slice(0,7);
+    if(chave <= mesesPrev[0].chave) return 0;
+    const idx = mesesPrev.findIndex(m => m.chave === chave);
+    return idx === -1 ? null : idx;
+  };
+  parcelas.forEach(p => {
+    if(p.status === 'pago') return;
+    const idx = indiceMes(p.vencimento);
+    if(idx === null) return;
+    mesesPrev[idx].receber += Number(p.valor || 0);
+    if(p.vencimento && p.vencimento < hojeStr) mesesPrev[idx].atrasadoReceber += Number(p.valor || 0);
+  });
+  comissoes.forEach(c => {
+    if(c.status === 'recebido') return;
+    const idx = indiceMes(c.data_prevista);
+    if(idx === null) return;
+    mesesPrev[idx].receber += Number(c.valor || 0);
+    if(c.data_prevista && c.data_prevista < hojeStr) mesesPrev[idx].atrasadoReceber += Number(c.valor || 0);
+  });
+  despesas.forEach(d => {
+    if(d.status === 'pago') return;
+    const idx = indiceMes(d.vencimento);
+    if(idx === null) return;
+    mesesPrev[idx].pagar += Number(d.valor || 0);
+    if(d.vencimento && d.vencimento < hojeStr) mesesPrev[idx].atrasadoPagar += Number(d.valor || 0);
+  });
+  const fixasLancadas = new Set((despesas || [])
+    .filter(d => d.despesa_fixa_id && d.vencimento)
+    .map(d => `${d.despesa_fixa_id}|${String(d.vencimento).slice(0,7)}`));
+  (despesasFixas || []).forEach(f => {
+    mesesPrev.forEach(m => {
+      if(!fixasLancadas.has(`${f.id}|${m.chave}`)) m.pagar += Number(f.valor || 0);
+    });
+  });
+
+  let acumulado = 0;
+  cont.innerHTML = `
+    <table>
+      <thead><tr><th>Mês</th><th style="text-align:right;">A receber</th><th style="text-align:right;">A pagar</th><th style="text-align:right;">Saldo do mês</th><th style="text-align:right;">Acumulado</th></tr></thead>
+      <tbody>
+      ${mesesPrev.map(m => {
+        const saldoMes = m.receber - m.pagar;
+        acumulado += saldoMes;
+        const notas = [
+          m.atrasadoReceber ? `inclui ${fmtMoeda(m.atrasadoReceber)} atrasado a receber` : '',
+          m.atrasadoPagar ? `inclui ${fmtMoeda(m.atrasadoPagar)} atrasado a pagar` : '',
+        ].filter(Boolean).join(' · ');
+        return `<tr>
+          <td style="text-transform:capitalize;"><b>${m.label}</b>${notas ? `<div class="muted" style="font-size:11px;text-transform:none;">${notas}</div>` : ''}</td>
+          <td style="text-align:right;">${fmtMoeda(m.receber)}</td>
+          <td style="text-align:right;">${fmtMoeda(m.pagar)}</td>
+          <td style="text-align:right;font-weight:600;color:${saldoMes>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(saldoMes)}</td>
+          <td style="text-align:right;">${fmtMoeda(acumulado)}</td>
+        </tr>`;
+      }).join('')}
+      </tbody>
+    </table>`;
+}
+
+/* DRE simples do ano corrente, pelo realizado: honorários, comissões e
+   despesas pagas agrupadas por categoria. */
+function renderDRE(parcelas, despesas, comissoes){
+  const cont = document.getElementById('blocoDRE');
+  if(!cont) return;
+  const ano = new Date().getFullYear();
+  document.getElementById('tituloDRE').textContent = `DRE simples · ${ano}`;
+  const noAno = dataStr => dataStr && String(dataStr).slice(0,4) === String(ano);
+  const honorarios = parcelas
+    .filter(p => p.status === 'pago' && noAno(p.vencimento))
+    .reduce((t,p) => t + Number(p.valor || 0), 0);
+  const comissoesRecebidas = comissoes
+    .filter(c => c.status === 'recebido' && noAno(c.data_recebimento))
+    .reduce((t,c) => t + Number(c.valor || 0), 0);
+  const porCategoria = new Map();
+  despesas
+    .filter(d => d.status === 'pago' && noAno(d.vencimento))
+    .forEach(d => {
+      const cat = d.categoria || 'Sem categoria';
+      porCategoria.set(cat, (porCategoria.get(cat) || 0) + Number(d.valor || 0));
+    });
+  const categorias = [...porCategoria.entries()].sort((a,b) => b[1] - a[1]);
+  const totalDespesas = categorias.reduce((t,[,v]) => t + v, 0);
+  const resultado = honorarios + comissoesRecebidas - totalDespesas;
+  window._dreAtual = { ano, honorarios, comissoesRecebidas, categorias, resultado };
+
+  const linha = (rot, valor, negrito) => `
+    <div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px;${negrito?'font-weight:700;':''}">
+      <span>${esc(rot)}</span><span>${valor}</span>
+    </div>`;
+  cont.innerHTML =
+    linha('Honorários recebidos', fmtMoeda(honorarios)) +
+    linha('Comissões RT recebidas', fmtMoeda(comissoesRecebidas)) +
+    (categorias.length === 0
+      ? '<p class="muted" style="margin:6px 0;">Nenhuma despesa paga neste ano ainda.</p>'
+      : categorias.map(([cat, v]) => linha(`Despesas · ${cat}`, '-' + fmtMoeda(v))).join('')) +
+    `<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px;">
+       ${linha('Resultado do ano', `<span style="color:${resultado>=0?CORES.pago:CORES.atrasado};">${fmtMoeda(resultado)}</span>`, true)}
+     </div>`;
+}
+
+function exportarDRE(){
+  const dre = window._dreAtual;
+  if(!dre) return;
+  const valor = v => Number(v || 0).toFixed(2).replace('.', ',');
+  const linhas = [
+    `DRE simples SAMI Arquitetura;${dre.ano}`,
+    `Honorários recebidos;${valor(dre.honorarios)}`,
+    `Comissões RT recebidas;${valor(dre.comissoesRecebidas)}`,
+    ...dre.categorias.map(([cat, v]) => `Despesas - ${cat};-${valor(v)}`),
+    `Resultado do ano;${valor(dre.resultado)}`,
+  ];
+  const blob = new Blob(['\ufeff' + linhas.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `dre-sami-${dre.ano}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 async function editarMetaMensal(){

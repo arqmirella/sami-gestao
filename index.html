@@ -1374,6 +1374,20 @@
             <tbody id="tabelaMensalFinanceiro"></tbody>
           </table>
         </div>
+
+        <div class="card" style="margin-top:24px;">
+          <p class="label" style="margin-bottom:2px;">Próximos 6 meses · previsto</p>
+          <p class="muted" style="font-size:11.5px;margin:0 0 10px;">A receber: parcelas de projeto e comissões RT pendentes, com o atrasado no mês atual. A pagar: despesas lançadas mais as despesas fixas projetadas. É só previsão, nada é lançado.</p>
+          <div id="blocoPrevistoFinanceiro"></div>
+        </div>
+
+        <div class="card" style="margin-top:24px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <p class="label" style="margin:0;" id="tituloDRE">DRE simples</p>
+            <button class="btn-ghost" style="font-size:12px;padding:0;" onclick="exportarDRE()">exportar CSV p/ contador</button>
+          </div>
+          <div id="blocoDRE"></div>
+        </div>
       </div>
 
       <!-- Aba: Entradas (honorários de projeto + comissões RT juntos) -->
