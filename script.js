@@ -508,6 +508,7 @@ async function loadInicio(){
   renderRecados(recados||[]);
   renderGoogleAgenda();
   await renderResumoEIndicadores(tarefasHoje||[], compromissos||[]);
+  await renderCentralHoje(tarefasHoje||[], compromissos||[]);
 }
 
 /* Frase de resumo do dia + os quatro indicadores do topo da Início */
@@ -576,6 +577,260 @@ function alternarMostrarRecebido(){
   if(el) el.textContent = mostrar ? el.dataset.valor : 'R$ ••••••';
   const btn = el?.parentElement?.querySelector('button');
   if(btn){ btn.textContent = '👁'; btn.title = mostrar ? 'Ocultar valor' : 'Mostrar valor'; }
+  renderCentralHojeHTML();
+}
+
+/* ================= CENTRAL DE HOJE (faixa recolhível no Início) =================
+   Junta, sem lançamento novo, o que já existe no sistema e pede ação:
+   parcelas e contas vencidas/vencendo, respostas e aprovações de cliente,
+   propostas sem resposta ou vencendo, tarefas atrasadas ou de hoje,
+   compromissos de hoje/amanhã e etapas atrasadas ou prontas para concluir.
+   Fica entre os indicadores e as colunas, sem alterar o layout do Início.
+   Recolhida, ocupa só uma linha. Valor financeiro segue o olhinho do Início. */
+let _centralHojeItens = [];
+let _centralMensagens = {};
+let _centralHojeAberta = localStorage.getItem('sami_central_hoje_aberta') === '1';
+let _centralHojeTodos = false;
+let _centralHojeCarregada = false;
+
+function alternarCentralHoje(){
+  _centralHojeAberta = !_centralHojeAberta;
+  localStorage.setItem('sami_central_hoje_aberta', _centralHojeAberta ? '1' : '0');
+  renderCentralHojeHTML();
+}
+function alternarTodosCentralHoje(){
+  _centralHojeTodos = !_centralHojeTodos;
+  renderCentralHojeHTML();
+}
+async function concluirTarefaCentral(id){
+  const r = await sb.from('tarefas').update({
+    status: 'concluida',
+    concluida_em: new Date().toISOString(),
+  }).eq('id', id);
+  if(checarErro(r, 'concluir tarefa')) return;
+  loadInicio();
+}
+function prepararMensagemCentral(chave){
+  const texto = _centralMensagens[chave] || '';
+  if(!texto) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(texto)
+      .then(() => alert('Mensagem copiada. É só colar no WhatsApp, conferir e enviar.'))
+      .catch(() => prompt('Copie a mensagem:', texto));
+  } else {
+    prompt('Copie a mensagem:', texto);
+  }
+}
+
+function renderCentralHojeHTML(){
+  const cont = document.getElementById('centralHoje');
+  if(!cont || !_centralHojeCarregada) return;
+  cont.classList.remove('hidden');
+
+  const itens = _centralHojeItens || [];
+  const urgentes = itens.filter(i => i.grupo === 0).length;
+  const mostrarValor = localStorage.getItem('sami_mostrar_recebido') === '1';
+  const visiveis = _centralHojeTodos ? itens : itens.slice(0, 8);
+
+  const resumo = itens.length === 0
+    ? 'Tudo em dia por aqui'
+    : `${itens.length} ${itens.length === 1 ? 'item pedindo' : 'itens pedindo'} atenção`;
+
+  cont.innerHTML = `
+    <button type="button" class="central-hoje-topo" onclick="alternarCentralHoje()" aria-expanded="${_centralHojeAberta}">
+      <span class="central-hoje-titulo">Central de hoje
+        ${urgentes > 0 ? `<span class="central-hoje-urgentes">${urgentes} ${urgentes === 1 ? 'urgente' : 'urgentes'}</span>` : ''}
+        <span class="central-hoje-resumo">${resumo}</span>
+      </span>
+      <span class="central-hoje-seta">${_centralHojeAberta ? 'recolher ↑' : 'abrir ↓'}</span>
+    </button>
+    ${_centralHojeAberta ? `
+      <div class="central-hoje-lista">
+        ${itens.length === 0
+          ? '<div class="central-hoje-vazia"><b>Tudo em dia por aqui.</b> Nenhum prazo, cobrança ou cliente esperando retorno.</div>'
+          : visiveis.map(i => `
+            <div class="central-hoje-item">
+              <div style="min-width:230px;flex:1;">
+                <div class="central-hoje-tag ${i.grupo === 0 ? 'urgente' : ''}">${esc(i.tag)}</div>
+                <div class="central-hoje-item-titulo">${esc(i.titulo)}</div>
+                <div class="central-hoje-item-detalhe">${esc(i.detalhe)}${i.valor != null ? ` · ${mostrarValor ? fmtMoeda(i.valor) : 'R$ ••••••'}` : ''}</div>
+              </div>
+              <div class="central-hoje-acoes">${i.acoes || ''}</div>
+            </div>`).join('')}
+        ${itens.length > 8 ? `<button type="button" class="central-hoje-mais" onclick="alternarTodosCentralHoje()">${_centralHojeTodos ? 'mostrar menos' : `ver todos os ${itens.length} itens`}</button>` : ''}
+      </div>` : ''}`;
+}
+
+async function renderCentralHoje(tarefas, compromissos){
+  const cont = document.getElementById('centralHoje');
+  if(!cont) return;
+
+  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const hojeStr = dataLocalISO(hoje);
+  const amanha = new Date(hoje); amanha.setDate(amanha.getDate() + 1);
+  const amanhaStr = dataLocalISO(amanha);
+  const limite = new Date(hoje); limite.setDate(limite.getDate() + 7);
+  const limiteStr = dataLocalISO(limite);
+  const diasEntre = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  const btnAbrir = onclick => `<button type="button" class="central-hoje-btn" onclick="${onclick}">Abrir</button>`;
+  const btnContorno = (rotulo, onclick) => `<button type="button" class="central-hoje-btn contorno" onclick="${onclick}">${rotulo}</button>`;
+
+  const [
+    { data: parcelas }, { data: despesas }, { data: aprovacoes },
+    { data: propostas }, { data: etapas }, { data: execEtapas },
+  ] = await Promise.all([
+    sb.from('financeiro_parcelas').select('id,descricao,valor,vencimento,status,projeto_id,projetos(nome,clientes(nome_completo))').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
+    sb.from('despesas').select('id,descricao,valor,vencimento,status').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
+    sb.from('aprovacoes_cliente').select('id,titulo,status,criado_em,data_resposta,visto_pela_equipe,projeto_id,projetos(nome)').order('criado_em', { ascending:false }),
+    sb.from('propostas').select('id,titulo,status,lead_nome,enviada_em,validade_dias,clientes(nome_completo)').in('status', ['enviada','vista']).order('enviada_em', { ascending:true }),
+    sb.from('etapas').select('id,nome,status,data_fim,projeto_id,projetos(nome)').eq('status','em_andamento'),
+    sb.from('v_etapas_execucao').select('etapa_id,percentual_execucao'),
+  ]);
+
+  const itens = [];
+  _centralMensagens = {};
+
+  // Financeiro — parcelas a receber
+  (parcelas || []).slice(0, 5).forEach(p => {
+    const nome = p.projetos?.clientes?.nome_completo || p.projetos?.nome || p.descricao || 'Parcela';
+    const grupo = p.vencimento < hojeStr ? 0 : p.vencimento === hojeStr ? 1 : 2;
+    const quando = p.vencimento < hojeStr
+      ? `vencida há ${diasEntre(p.vencimento, hojeStr)} ${diasEntre(p.vencimento, hojeStr) === 1 ? 'dia' : 'dias'}`
+      : p.vencimento === hojeStr ? 'vence hoje' : `vence em ${fmtDataBR(p.vencimento)}`;
+    const chave = 'parcela-' + p.id;
+    _centralMensagens[chave] = `Olá, ${nome}. Passando para lembrar da parcela ${p.descricao || ''} do projeto ${p.projetos?.nome || ''}, no valor de ${fmtMoeda(p.valor)}, com vencimento em ${fmtDataBR(p.vencimento)}. Qualquer dúvida, me chama por aqui. Obrigada!`;
+    itens.push({
+      grupo, data: p.vencimento, tag: 'Financeiro',
+      titulo: `Parcela ${quando}`,
+      detalhe: `${nome}${p.descricao ? ' · ' + p.descricao : ''}`,
+      valor: p.valor,
+      acoes: btnContorno('Preparar cobrança', `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('financeiro',{subaba:'receber'})`),
+    });
+  });
+
+  // Financeiro — contas a pagar
+  (despesas || []).slice(0, 5).forEach(d => {
+    const grupo = d.vencimento < hojeStr ? 0 : d.vencimento === hojeStr ? 1 : 2;
+    const quando = d.vencimento < hojeStr
+      ? `vencida há ${diasEntre(d.vencimento, hojeStr)} ${diasEntre(d.vencimento, hojeStr) === 1 ? 'dia' : 'dias'}`
+      : d.vencimento === hojeStr ? 'vence hoje' : `vence em ${fmtDataBR(d.vencimento)}`;
+    itens.push({
+      grupo, data: d.vencimento, tag: 'Conta a pagar',
+      titulo: `${d.descricao || 'Despesa'} ${quando}`,
+      detalhe: 'Financeiro do escritório',
+      valor: d.valor,
+      acoes: btnAbrir(`navigate('financeiro',{subaba:'despesas'})`),
+    });
+  });
+
+  // Clientes — resposta nova e aprovação esperando retorno há 3 dias ou mais
+  (aprovacoes || []).forEach(a => {
+    if(a.status !== 'pendente' && !a.visto_pela_equipe){
+      itens.push({
+        grupo: 0, data: (a.data_resposta || a.criado_em || hojeStr).slice(0,10), tag: 'Cliente · resposta nova',
+        titulo: a.status === 'aprovado' ? `Cliente aprovou: ${a.titulo}` : `Cliente pediu ajuste: ${a.titulo}`,
+        detalhe: a.projetos?.nome || 'Projeto',
+        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${a.projeto_id}',aba:'aprovacoes'})`),
+      });
+    } else if(a.status === 'pendente' && a.criado_em && diasEntre(a.criado_em.slice(0,10), hojeStr) >= 3){
+      const dias = diasEntre(a.criado_em.slice(0,10), hojeStr);
+      itens.push({
+        grupo: 2, data: a.criado_em.slice(0,10), tag: 'Cliente · aguardando',
+        titulo: `Aprovação esperando retorno há ${dias} dias`,
+        detalhe: `${a.titulo} · ${a.projetos?.nome || 'Projeto'}`,
+        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${a.projeto_id}',aba:'aprovacoes'})`),
+      });
+    }
+  });
+
+  // Propostas — expirada, vencendo em 7 dias ou sem resposta há 3 dias ou mais
+  (propostas || []).forEach(p => {
+    const nome = p.clientes?.nome_completo || p.lead_nome || 'Cliente';
+    const expirada = propostaExpirada(p);
+    const limiteValidade = p.enviada_em
+      ? dataLocalISO(new Date(new Date(p.enviada_em).getTime() + (p.validade_dias || 30) * 86400000))
+      : null;
+    const diasSemResposta = p.enviada_em ? diasEntre(p.enviada_em.slice(0,10), hojeStr) : 0;
+    let grupo = null, titulo = '', detalhe = '';
+    if(expirada){
+      grupo = 0; titulo = 'Proposta expirada'; detalhe = `${nome} · ${p.titulo} · validade encerrada`;
+    } else if(limiteValidade && limiteValidade <= limiteStr){
+      grupo = 2; titulo = 'Proposta vencendo'; detalhe = `${nome} · ${p.titulo} · validade até ${fmtDataBR(limiteValidade)}`;
+    } else if(diasSemResposta >= 3){
+      grupo = 2; titulo = `Proposta sem resposta há ${diasSemResposta} dias`;
+      detalhe = `${nome} · ${p.titulo}${p.status === 'vista' ? ' · já foi vista' : ''}`;
+    }
+    if(grupo === null) return;
+    const chave = 'proposta-' + p.id;
+    _centralMensagens[chave] = `Olá, ${nome}. Você conseguiu ver a proposta ${p.titulo}? Fico à disposição para ajustar o que precisar e tirar qualquer dúvida. Obrigada!`;
+    itens.push({
+      grupo, data: limiteValidade || hojeStr, tag: 'Proposta',
+      titulo, detalhe,
+      acoes: btnContorno('Preparar mensagem', `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('proposta-detalhe',{propostaId:'${p.id}'})`),
+    });
+  });
+
+  // Tarefas — atrasadas e de hoje (prazo efetivo já aplicado no Início)
+  const tarefasCentral = (tarefas || []).filter(t => t.prazo && t.prazo <= hojeStr);
+  tarefasCentral.filter(t => t.prazo < hojeStr).slice(0, 5).forEach(t => {
+    itens.push({
+      grupo: 0, data: t.prazo, tag: 'Tarefa · atrasada',
+      titulo: t.titulo,
+      detalhe: `${t.projetos?.nome || 'Escritório'} · prazo ${fmtDataBR(t.prazo)}`,
+      acoes: btnContorno('Marcar feita', `concluirTarefaCentral('${t.id}')`) +
+        (t.projeto_id ? btnAbrir(`navigate('projeto-detalhe',{projetoId:'${t.projeto_id}',aba:'tarefas'})`) : ''),
+    });
+  });
+  tarefasCentral.filter(t => t.prazo === hojeStr).slice(0, 5).forEach(t => {
+    itens.push({
+      grupo: 1, data: t.prazo, tag: 'Tarefa · vence hoje',
+      titulo: t.titulo,
+      detalhe: t.projetos?.nome || 'Escritório',
+      acoes: btnContorno('Marcar feita', `concluirTarefaCentral('${t.id}')`) +
+        (t.projeto_id ? btnAbrir(`navigate('projeto-detalhe',{projetoId:'${t.projeto_id}',aba:'tarefas'})`) : ''),
+    });
+  });
+
+  // Compromissos — hoje e amanhã
+  (compromissos || []).forEach(c => {
+    const dia = dataLocalISO(new Date(c.data_hora));
+    if(dia !== hojeStr && dia !== amanhaStr) return;
+    const hora = new Date(c.data_hora).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+    itens.push({
+      grupo: dia === hojeStr ? 1 : 2, data: dia,
+      tag: dia === hojeStr ? `Compromisso · hoje ${hora}` : `Compromisso · amanhã ${hora}`,
+      titulo: c.titulo,
+      detalhe: [c.projetos?.nome, c.local].filter(Boolean).join(' · ') || 'Escritório',
+      acoes: c.projeto_id ? btnAbrir(`navigate('projeto-detalhe',{projetoId:'${c.projeto_id}'})`) : '',
+    });
+  });
+
+  // Etapas — atrasadas ou com 100% das tarefas feitas
+  const pctPorEtapa = new Map((execEtapas || []).map(e => [e.etapa_id, Number(e.percentual_execucao || 0)]));
+  (etapas || []).forEach(et => {
+    const pct = pctPorEtapa.get(et.id) || 0;
+    const atrasada = et.data_fim && et.data_fim < hojeStr;
+    if(pct >= 100){
+      itens.push({
+        grupo: atrasada ? 0 : 1, data: et.data_fim || hojeStr, tag: 'Etapa · pronta para concluir',
+        titulo: `${et.nome} chegou a 100%`,
+        detalhe: `${et.projetos?.nome || 'Projeto'} · todas as tarefas feitas${atrasada ? ' · prazo vencido' : ''}`,
+        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${et.projeto_id}',aba:'etapas'})`),
+      });
+    } else if(atrasada){
+      itens.push({
+        grupo: 0, data: et.data_fim, tag: 'Etapa · atrasada',
+        titulo: `${et.nome} passou do prazo`,
+        detalhe: `${et.projetos?.nome || 'Projeto'} · prazo ${fmtDataBR(et.data_fim)}`,
+        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${et.projeto_id}',aba:'etapas'})`),
+      });
+    }
+  });
+
+  itens.sort((a, b) => a.grupo - b.grupo || String(a.data).localeCompare(String(b.data)));
+  _centralHojeItens = itens;
+  _centralHojeCarregada = true;
+  renderCentralHojeHTML();
 }
 
 let abaFocoAtual = 'hoje';

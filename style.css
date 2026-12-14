@@ -376,6 +376,30 @@
   .ind.ok .ind-num{color:var(--sage);}
   .ind.atencao .ind-num{color:var(--clay);}
 
+  /* Central de hoje — faixa recolhível no Início, sem mudar as colunas */
+  .central-hoje{background:#fff;border:1.5px solid var(--terracotta);border-radius:15px;overflow:hidden;margin:-14px 0 24px;box-shadow:var(--shadow-sm);}
+  .central-hoje-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;width:100%;background:#FBF7F1;border:none;padding:12px 14px;text-align:left;color:var(--ink);}
+  .central-hoje-topo:hover{background:#F8F0E7;}
+  .central-hoje-titulo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:700;font-family:'Space Grotesk',sans-serif;}
+  .central-hoje-urgentes{background:var(--alert);color:#fff;border-radius:99px;padding:3px 9px;font-size:11px;font-weight:700;font-family:'Inter',sans-serif;}
+  .central-hoje-resumo{color:var(--graphite);font-size:12.5px;font-weight:400;font-family:'Inter',sans-serif;}
+  .central-hoje-seta{color:var(--terracottaDark);font-size:12.5px;font-weight:700;white-space:nowrap;}
+  .central-hoje-lista{padding:4px 14px 10px;}
+  .central-hoje-item{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #EFE7DB;}
+  .central-hoje-item:last-child{border-bottom:none;}
+  .central-hoje-tag{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--terracottaDark);}
+  .central-hoje-tag.urgente{color:var(--alert);}
+  .central-hoje-item-titulo{font-weight:700;font-size:13.5px;margin-top:2px;}
+  .central-hoje-item-detalhe{color:var(--graphite);font-size:12.5px;margin-top:2px;}
+  .central-hoje-acoes{display:flex;gap:7px;align-items:center;flex-wrap:wrap;}
+  .central-hoje-btn{border:none;background:var(--terracotta);color:#fff;border-radius:8px;padding:7px 12px;font-weight:700;font-size:12.5px;}
+  .central-hoje-btn:hover{background:var(--terracottaDark);}
+  .central-hoje-btn.contorno{background:#fff;border:1px solid var(--terracotta);color:var(--terracottaDark);}
+  .central-hoje-btn.contorno:hover{background:#FBF7F1;}
+  .central-hoje-mais{background:none;border:none;color:var(--terracottaDark);font-size:12.5px;font-weight:700;padding:8px 0 2px;cursor:pointer;}
+  .central-hoje-vazia{color:var(--graphite);font-size:13px;padding:12px 0 8px;}
+  .central-hoje-vazia b{color:var(--ink);}
+
   .colunas-inicio{display:grid;grid-template-columns:1.35fr 1fr;gap:24px;}
   .bloco{margin-bottom:26px;}
   .bloco-topo{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;}
