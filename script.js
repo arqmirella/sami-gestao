@@ -7754,6 +7754,7 @@ const TABELAS_BACKUP = [
   'equipe','tarefas_tempo','aprovacoes_cliente','aprovacao_checklist_itens',
   'atas_reuniao','registros_visita','relatorios_obra','compromissos',
   'checklist_revisao','checklist_revisao_itens','conteudo_posts','anexos',
+  'propostas','proposta_pacotes','proposta_calculo','proposta_calculo_pdfs',
 ];
 
 function paraCSV(linhas){
@@ -9256,6 +9257,259 @@ async function salvarPacotesProposta(){
   return { error: null };
 }
 
+/* ---- Cálculo interno do orçamento + PDFs do cálculo (até 3 opções) ----
+   Interno: o cliente nunca vê horas, custos, reserva nem lucro.
+   Os PDFs são os do outro sistema interno, um por opção/pacote. */
+const ETAPAS_CALCULO = [
+  { chave:'briefing', nome:'Briefing e levantamento' },
+  { chave:'estudo', nome:'Estudo Preliminar' },
+  { chave:'anteprojeto', nome:'Anteprojeto' },
+  { chave:'executivo', nome:'Projeto Executivo' },
+];
+const PACOTES_CALCULO = [
+  { chave:'pocket', nome:'Pocket', opcao:1 },
+  { chave:'essencial', nome:'Essencial', opcao:2 },
+  { chave:'premium', nome:'Premium', opcao:3 },
+];
+let _calculoDisponivel = false;
+let _calculoPdfs = [];
+
+function calculoPadrao(){
+  const horas = {};
+  ETAPAS_CALCULO.forEach(et => { horas[et.chave] = { pocket:0, essencial:0, premium:0 }; });
+  return {
+    area_m2:null, valor_hora:96.21, logistica:200,
+    impostos_pct:6, reserva_pct:10, lucro_pct:20,
+    horas, prazos:{ pocket:30, essencial:45, premium:60 },
+  };
+}
+function numeroCalculo(v){
+  if(v === null || v === undefined || v === '') return 0;
+  const n = typeof v === 'number' ? v : parseValorBR(String(v));
+  return isNaN(n) ? 0 : n;
+}
+function lerCalculoProposta(){
+  const campo = id => document.getElementById(id)?.value ?? '';
+  const horas = {};
+  ETAPAS_CALCULO.forEach(et => {
+    horas[et.chave] = {};
+    PACOTES_CALCULO.forEach(pk => {
+      horas[et.chave][pk.chave] = numeroCalculo(campo(`calcHora-${et.chave}-${pk.chave}`));
+    });
+  });
+  const prazos = {};
+  PACOTES_CALCULO.forEach(pk => { prazos[pk.chave] = numeroCalculo(campo(`calcPrazo-${pk.chave}`)) || null; });
+  return {
+    area_m2: campo('calcArea').trim() ? numeroCalculo(campo('calcArea')) : null,
+    valor_hora: numeroCalculo(campo('calcValorHora')),
+    logistica: numeroCalculo(campo('calcLogistica')),
+    impostos_pct: numeroCalculo(campo('calcImpostos')),
+    reserva_pct: numeroCalculo(campo('calcReserva')),
+    lucro_pct: numeroCalculo(campo('calcLucro')),
+    horas, prazos,
+  };
+}
+function resultadoCalculo(calc, chavePacote){
+  const horas = ETAPAS_CALCULO.reduce((s, et) => s + numeroCalculo(calc.horas?.[et.chave]?.[chavePacote]), 0);
+  const base = horas * numeroCalculo(calc.valor_hora) + numeroCalculo(calc.logistica);
+  const total = base * (1 + (numeroCalculo(calc.impostos_pct) + numeroCalculo(calc.reserva_pct) + numeroCalculo(calc.lucro_pct)) / 100);
+  return { horas, total, porM2: calc.area_m2 > 0 ? total / calc.area_m2 : null };
+}
+function recalcularCalculoProposta(){
+  const calc = lerCalculoProposta();
+  PACOTES_CALCULO.forEach(pk => {
+    const r = resultadoCalculo(calc, pk.chave);
+    const totalEl = document.getElementById(`calcTotalHoras-${pk.chave}`);
+    const valorEl = document.getElementById(`calcValor-${pk.chave}`);
+    const detalheEl = document.getElementById(`calcDetalhe-${pk.chave}`);
+    if(totalEl) totalEl.textContent = `${r.horas} h`;
+    if(valorEl) valorEl.textContent = fmtMoeda(r.total);
+    if(detalheEl) detalheEl.textContent = r.porM2 ? `${fmtMoeda(r.porM2)}/m²` : 'Informe a área para ver o valor por m²';
+  });
+}
+function renderCalculoProposta(calc){
+  const cont = document.getElementById('pdCalculoInterno');
+  if(!cont) return;
+  const valorCampo = v => v === null || v === undefined ? '' : String(v).replace('.', ',');
+  cont.innerHTML = `
+    <div class="calculo-campos">
+      <div class="calculo-campo"><label>Área (m²)</label><input id="calcArea" value="${valorCampo(calc.area_m2)}" placeholder="ex: 100" oninput="recalcularCalculoProposta()" /></div>
+      <div class="calculo-campo"><label>Valor da hora (R$)</label><input id="calcValorHora" value="${valorCampo(calc.valor_hora)}" oninput="recalcularCalculoProposta()" /></div>
+      <div class="calculo-campo"><label>Logística (R$)</label><input id="calcLogistica" value="${valorCampo(calc.logistica)}" oninput="recalcularCalculoProposta()" /></div>
+      <div class="calculo-campo"><label>Impostos · reserva · lucro (%)</label>
+        <div style="display:flex;gap:5px;">
+          <input id="calcImpostos" value="${valorCampo(calc.impostos_pct)}" title="Impostos %" oninput="recalcularCalculoProposta()" />
+          <input id="calcReserva" value="${valorCampo(calc.reserva_pct)}" title="Reserva %" oninput="recalcularCalculoProposta()" />
+          <input id="calcLucro" value="${valorCampo(calc.lucro_pct)}" title="Lucro %" oninput="recalcularCalculoProposta()" />
+        </div>
+      </div>
+    </div>
+    <div class="calculo-tabela">
+      <div class="calculo-linha cabecalho"><span>Etapa</span>${PACOTES_CALCULO.map(pk => `<span style="text-align:center;">${pk.nome}</span>`).join('')}</div>
+      ${ETAPAS_CALCULO.map(et => `
+        <div class="calculo-linha"><span>${et.nome}</span>
+          ${PACOTES_CALCULO.map(pk => `<span style="text-align:center;"><input id="calcHora-${et.chave}-${pk.chave}" type="number" min="0" step="0.5" value="${calc.horas?.[et.chave]?.[pk.chave] || ''}" placeholder="0" oninput="recalcularCalculoProposta()" /> h</span>`).join('')}
+        </div>`).join('')}
+      <div class="calculo-linha total"><span>Total de horas</span>${PACOTES_CALCULO.map(pk => `<span style="text-align:center;" id="calcTotalHoras-${pk.chave}">0 h</span>`).join('')}</div>
+    </div>
+    <div class="calculo-resultados">
+      ${PACOTES_CALCULO.map(pk => `
+        <div class="calculo-resultado ${pk.chave}">
+          <div class="nome">${pk.nome}</div>
+          <div class="valor" id="calcValor-${pk.chave}">R$ 0,00</div>
+          <div class="detalhe" id="calcDetalhe-${pk.chave}"></div>
+          <div class="prazo">Prazo sugerido <input id="calcPrazo-${pk.chave}" type="number" min="0" value="${calc.prazos?.[pk.chave] ?? ''}" /> dias úteis</div>
+        </div>`).join('')}
+    </div>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:18px;">
+      <button type="button" class="btn" onclick="aplicarCalculoAosPacotes()">Aplicar valores aos pacotes</button>
+      <span class="muted" style="font-size:12.5px;">Preenche valor e prazo de cada pacote. Itens inclusos e liga/desliga não mudam. Depois é só salvar a proposta.</span>
+    </div>
+    <div style="border-top:1px solid var(--line);padding-top:16px;">
+      <p class="label" style="margin-bottom:4px;">PDFs do cálculo de orçamento</p>
+      <p class="muted" style="font-size:11.5px;margin:0 0 12px;">Só os PDFs do outro sistema interno, até 3 opções. Todos internos — não vão para o cliente.</p>
+      <div class="calculo-pdfs" id="pdCalculoPdfs"></div>
+    </div>`;
+  recalcularCalculoProposta();
+  renderPdfsCalculo();
+}
+function renderPdfsCalculo(){
+  const cont = document.getElementById('pdCalculoPdfs');
+  if(!cont) return;
+  cont.innerHTML = PACOTES_CALCULO.map(pk => {
+    const pdf = (_calculoPdfs || []).find(x => Number(x.opcao) === pk.opcao);
+    if(!pdf) return `
+      <div class="calculo-pdf vazio">
+        <div class="nome">Opção ${pk.opcao} · ${pk.nome}</div>
+        <div class="arquivo">Nenhum PDF ainda</div>
+        <div class="data">${pk.opcao === 1 ? 'PDF do cálculo desta opção' : 'Use só quando houver esta opção'}</div>
+        <label class="btn-ghost" style="border:1px solid var(--terracotta);border-radius:8px;color:var(--terracottaDark);font-weight:700;cursor:pointer;display:inline-block;">Enviar PDF
+          <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="enviarPdfCalculo(${pk.opcao}, this)" />
+        </label>
+      </div>`;
+    return `
+      <div class="calculo-pdf ${pk.chave}">
+        <div class="nome">Opção ${pk.opcao} · ${pk.nome}</div>
+        <div class="arquivo">${esc(pdf.nome_arquivo || 'calculo.pdf')}</div>
+        <div class="data">${pdf.criado_em ? 'Enviado em ' + fmtDataBR(pdf.criado_em.slice(0,10)) : ''}</div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn" style="padding:8px 12px;" onclick="abrirPdfCalculo(${pk.opcao})">Abrir</button>
+          <label class="btn-ghost" style="border:1px solid var(--line);border-radius:8px;font-weight:700;cursor:pointer;">Substituir
+            <input type="file" accept="application/pdf,.pdf" class="hidden" onchange="enviarPdfCalculo(${pk.opcao}, this)" />
+          </label>
+          <button type="button" class="remove-link" onclick="removerPdfCalculo(${pk.opcao})">Remover</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+async function loadCalculoProposta(propostaId){
+  const aviso = document.getElementById('pdCalculoAviso');
+  const [{ data: calc, error: erroCalc }, { data: pdfs, error: erroPdfs }] = await Promise.all([
+    sb.from('proposta_calculo').select('*').eq('proposta_id', propostaId).maybeSingle(),
+    sb.from('proposta_calculo_pdfs').select('*').eq('proposta_id', propostaId).order('opcao'),
+  ]);
+  _calculoDisponivel = !erroCalc && !erroPdfs;
+  _calculoPdfs = pdfs || [];
+  if(aviso){
+    aviso.classList.toggle('hidden', _calculoDisponivel);
+    if(!_calculoDisponivel) aviso.textContent = 'O cálculo e os PDFs precisam do SQL calculo-orcamento.sql rodado 1 vez no Supabase. Por enquanto você pode calcular e aplicar os valores aos pacotes, mas o cálculo e os PDFs ainda não ficam salvos.';
+  }
+  renderCalculoProposta(calc ? { ...calculoPadrao(), ...calc } : calculoPadrao());
+}
+async function salvarCalculoProposta(){
+  if(!document.getElementById('pdCalculoInterno')?.innerHTML) return { error: null };
+  const calc = lerCalculoProposta();
+  const resultado = await sb.from('proposta_calculo')
+    .upsert({ proposta_id: propostaAtualId, ...calc, atualizado_em: new Date().toISOString() }, { onConflict: 'proposta_id' });
+  if(resultado && resultado.error){
+    const aviso = document.getElementById('pdCalculoAviso');
+    if(aviso){
+      aviso.classList.remove('hidden');
+      aviso.textContent = 'A proposta foi salva, mas o cálculo interno não: ' + resultado.error.message + ' — confira se o SQL calculo-orcamento.sql já foi rodado no Supabase.';
+    }
+  }
+  return resultado;
+}
+function aplicarCalculoAosPacotes(){
+  const calc = lerCalculoProposta();
+  const resultados = PACOTES_CALCULO.map(pk => ({ ...pk, ...resultadoCalculo(calc, pk.chave), prazo: calc.prazos?.[pk.chave] }));
+  if(resultados.every(r => r.horas === 0)){
+    alert('Preencha as horas de pelo menos um pacote antes de aplicar.');
+    return;
+  }
+  const resumo = resultados.map(r => `${r.nome}: ${fmtMoeda(r.total)}${r.prazo ? ` · ${r.prazo} dias úteis` : ''}`).join('\n');
+  if(!confirm('Aplicar estes valores aos pacotes?\n\n' + resumo + '\n\nIsso substitui o valor e o prazo atuais de cada pacote. Os itens inclusos não mudam.')) return;
+
+  const cards = Array.from(document.querySelectorAll('#pdPacotesEditor [data-pacote-id]'));
+  let aplicados = 0;
+  resultados.forEach(r => {
+    const card = cards.find(c => (c.querySelector('.pk-nome')?.value || '').trim().toLowerCase() === r.nome.toLowerCase());
+    if(card){
+      card.querySelector('.pk-valor').value = r.total.toFixed(2).replace('.', ',');
+      if(r.prazo) card.querySelector('.pk-prazo').value = r.prazo;
+      aplicados++;
+    }
+  });
+  if(aplicados === 0){
+    const essencial = resultados.find(r => r.chave === 'essencial');
+    document.getElementById('ppPacoteValor').value = essencial.total.toFixed(2).replace('.', ',');
+  }
+  alert('Valores aplicados aos pacotes. Confira em Investimento — pacotes e salve a proposta.');
+}
+async function enviarPdfCalculo(opcao, input){
+  const file = input.files && input.files[0];
+  input.value = '';
+  if(!file) return;
+  if(!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf'){
+    alert('Esse arquivo não é PDF. Envie o PDF do cálculo gerado no outro sistema.');
+    return;
+  }
+  if(file.size > 20 * 1024 * 1024){
+    alert('Esse PDF passou de 20 MB. Tente gerar um arquivo menor no outro sistema.');
+    return;
+  }
+  const caminho = `${propostaAtualId}/opcao-${opcao}-${Date.now()}.pdf`;
+  const envio = await sb.storage.from('proposta-calculos').upload(caminho, file, { contentType: 'application/pdf' });
+  if(envio.error){
+    alert('Não consegui enviar o PDF: ' + envio.error.message + '\nConfira se o SQL calculo-orcamento.sql já foi rodado no Supabase.');
+    return;
+  }
+  const anterior = (_calculoPdfs || []).find(x => Number(x.opcao) === opcao);
+  const resultado = await sb.from('proposta_calculo_pdfs').upsert({
+    proposta_id: propostaAtualId, opcao,
+    nome_arquivo: file.name, storage_path: caminho,
+    criado_em: new Date().toISOString(),
+  }, { onConflict: 'proposta_id,opcao' });
+  if(resultado && resultado.error){
+    await sb.storage.from('proposta-calculos').remove([caminho]);
+    alert('O PDF subiu, mas não consegui registrar na proposta: ' + resultado.error.message);
+    return;
+  }
+  if(anterior?.storage_path && anterior.storage_path !== caminho){
+    await sb.storage.from('proposta-calculos').remove([anterior.storage_path]);
+  }
+  await loadCalculoProposta(propostaAtualId);
+}
+async function abrirPdfCalculo(opcao){
+  const pdf = (_calculoPdfs || []).find(x => Number(x.opcao) === opcao);
+  if(!pdf?.storage_path) return;
+  const { data, error } = await sb.storage.from('proposta-calculos').createSignedUrl(pdf.storage_path, 3600);
+  if(error || !data?.signedUrl){
+    alert('Não consegui abrir o PDF: ' + (error?.message || 'link não gerado'));
+    return;
+  }
+  window.open(data.signedUrl, '_blank', 'noopener');
+}
+async function removerPdfCalculo(opcao){
+  const pdf = (_calculoPdfs || []).find(x => Number(x.opcao) === opcao);
+  if(!pdf) return;
+  if(!confirm(`Remover o PDF de cálculo da Opção ${opcao}? Essa ação não pode ser desfeita.`)) return;
+  const resultado = await sb.from('proposta_calculo_pdfs').delete().eq('id', pdf.id);
+  if(checarErro(resultado, 'remover PDF do cálculo')) return;
+  if(pdf.storage_path) await sb.storage.from('proposta-calculos').remove([pdf.storage_path]);
+  await loadCalculoProposta(propostaAtualId);
+}
+
 async function uploadImagemProposta(file){
   const ext = file.name.split('.').pop();
   const nomeArquivo = `${crypto.randomUUID ? crypto.randomUUID() : Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
@@ -9423,6 +9677,7 @@ async function loadPropostaDetalhe(propostaId){
   if(pacotesVazios) document.getElementById('pdPacotesAviso').textContent = 'Não consegui criar os 3 pacotes desta proposta' + (erroPacotes && erroPacotes.message ? ' (' + erroPacotes.message + ')' : '') + ' — por enquanto, vale o pacote único abaixo. Tente recarregar a página.';
   document.getElementById('ppPacoteLegado').classList.toggle('hidden', pacotesRes.ok && !pacotesVazios);
   if(pacotesRes.ok && !pacotesVazios) renderPacotesEditor(pacotes);
+  await loadCalculoProposta(propostaId);
   document.getElementById('ppInvestNota').value = p.invest_nota || '';
   const prazoTotalDias = (etapas||[]).reduce((soma, et) => soma + (et.quando_dias || 0), 0);
   document.getElementById('pdPrazoCalculado').textContent = prazoTotalDias > 0
@@ -9530,6 +9785,7 @@ async function salvarProposta(e){
     const resPacotes = await salvarPacotesProposta();
     if(resPacotes && resPacotes.error){ checarErro(resPacotes, 'salvar pacotes'); return; }
   }
+  await salvarCalculoProposta();
 
   const arquivoPlanta = document.getElementById('ppPlantaArquivo').files[0];
   if(arquivoPlanta){
