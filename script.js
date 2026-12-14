@@ -8320,12 +8320,20 @@ function preencherFormularioAprovacaoComTexto(tipo, titulo, descricao){
 
 /* ================= BACKUP / EXPORTAÇÃO ================= */
 const TABELAS_BACKUP = [
-  'projetos','clientes','etapas','tarefas','ambientes','briefing_respostas',
-  'financeiro_parcelas','despesas','orcamentos','contratos','fornecedores',
-  'equipe','tarefas_tempo','aprovacoes_cliente','aprovacao_checklist_itens',
-  'atas_reuniao','registros_visita','relatorios_obra','compromissos',
-  'checklist_revisao','checklist_revisao_itens','conteudo_posts','anexos',
-  'propostas','proposta_pacotes','proposta_calculo','proposta_calculo_pdfs', 'projeto_especificacoes',
+  'ambientes','anexos','aprovacao_checklist_itens','aprovacao_imagens',
+  'aprovacoes_cliente','atas_reuniao','briefing_respostas','checklist_modelo_itens',
+  'checklist_revisao','checklist_revisao_itens','checklist_revisao_obs','clientes',
+  'comissoes_rt','compromissos','config_financeiro','config_propostas',
+  'config_sistema','conteudo_ideias','conteudo_posts','conteudo_roteiros',
+  'contratos','despesas','despesas_fixas','equipe',
+  'etapas','financeiro_parcelas','fornecedores','links_rapidos',
+  'mural_recados','orcamentos','projeto_entregas','projeto_especificacoes',
+  'projetos','proposta_bonus','proposta_calculo','proposta_calculo_pdfs',
+  'proposta_entregaveis','proposta_etapa_imagens','proposta_etapa_produtos','proposta_etapas',
+  'proposta_galeria','proposta_modelo_bonus','proposta_modelo_etapa_produtos','proposta_modelo_etapas',
+  'proposta_pacotes','propostas','redes_sociais_config','registros_visita',
+  'relatorios_obra','socios','tarefa_comentarios','tarefa_itens',
+  'tarefas','tarefas_recorrentes','tarefas_responsaveis','tarefas_tempo',
 ];
 
 function paraCSV(linhas){
