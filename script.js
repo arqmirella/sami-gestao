@@ -1263,7 +1263,7 @@ function trocarAbaProjeto(tab){
   const abaAtiva = document.querySelector('.pd-tab.on');
   if(abaAtiva && abaAtiva.scrollIntoView) abaAtiva.scrollIntoView({ inline:'center', block:'nearest' });
   if(tab==='tarefas') loadQuadroProjeto();
-  if(tab==='anexos'){ loadAnexos(); loadContratosFora(); }
+  if(tab==='anexos'){ loadEntregas(); loadAnexos(); loadContratosFora(); }
   if(tab==='orcamentos') loadOrcamentosProjeto();
   if(tab==='especificacoes') loadEspecificacoes();
   if(tab==='produtividade') loadProdutividadeProjeto();
@@ -5688,6 +5688,116 @@ async function uploadAnexo(file){
   return data?.publicUrl || null;
 }
 
+
+/* ================= ENTREGAS E REVISÕES =================
+   Registro do que foi enviado: documento, revisão, data, para quem e canal.
+   A revisão mais recente de cada documento é a vigente; as anteriores
+   aparecem como substituídas. */
+const CANAL_ENTREGA_LABEL = {
+  portal:'portal do cliente', whatsapp:'WhatsApp', email:'e-mail',
+  presencial:'presencial / impresso', outro:'outro canal',
+};
+
+async function loadEntregas(){
+  const [{ data: entregas, error }, { data: etapas }] = await Promise.all([
+    sb.from('projeto_entregas')
+      .select('*, etapas(nome)')
+      .eq('projeto_id', projetoAtualId)
+      .order('data_envio', { ascending:false })
+      .order('criado_em', { ascending:false }),
+    sb.from('etapas').select('id,nome').eq('projeto_id', projetoAtualId).order('ordem'),
+  ]);
+  const cont = document.getElementById('listaEntregas');
+  if(error){
+    cont.innerHTML = '<p class="muted">As entregas precisam do SQL entregas-revisoes.sql rodado 1 vez no Supabase.</p>';
+    return;
+  }
+  document.getElementById('enEtapa').innerHTML = '<option value="">Sem etapa vinculada</option>' +
+    (etapas || []).map(e => `<option value="${e.id}">${esc(e.nome)}</option>`).join('');
+  const documentos = [...new Set((entregas || []).map(e => e.documento))];
+  document.getElementById('enDocumentosLista').innerHTML =
+    documentos.map(d => `<option value="${esc(d)}"></option>`).join('');
+  const dataEl = document.getElementById('enData');
+  if(!dataEl.value) dataEl.value = dataLocalISO();
+
+  if(!entregas || entregas.length === 0){
+    cont.innerHTML = '<p class="muted">Nenhuma entrega registrada ainda.</p>';
+    return;
+  }
+  const documentosVistos = new Set();
+  const idsVigentes = new Set();
+  entregas.forEach(e => {
+    const chave = e.documento.trim().toLowerCase();
+    if(!documentosVistos.has(chave)){
+      documentosVistos.add(chave);
+      idsVigentes.add(e.id);
+    }
+  });
+  const ehVigente = e => idsVigentes.has(e.id);
+
+  cont.innerHTML = entregas.map(e => {
+    const vigente = ehVigente(e);
+    const detalhe = [
+      e.etapas?.nome || '',
+      `enviada em ${fmtDataBR(e.data_envio)}`,
+      e.destinatario ? `para ${e.destinatario}` : '',
+      e.canal ? CANAL_ENTREGA_LABEL[e.canal] || e.canal : '',
+    ].filter(Boolean).join(' · ');
+    return `
+    <div class="task-card" style="${vigente ? '' : 'opacity:.55;'}">
+      <div style="display:flex;justify-content:space-between;gap:10px;">
+        <div>
+          <p style="font-size:14px;font-weight:500;margin:0;${vigente ? '' : 'text-decoration:line-through;'}">${esc(e.documento)} · ${esc(e.revisao)}
+            <span class="badge" style="background:${vigente ? '#E7ECDF' : 'var(--paper)'};color:${vigente ? '#43543F' : 'var(--graphite)'};text-decoration:none;">${vigente ? 'Vigente' : 'Substituída'}</span>
+          </p>
+          <p style="font-size:12px;color:var(--graphite);margin:3px 0 0;">${esc(detalhe)}</p>
+          ${e.observacao ? `<p style="font-size:12px;color:var(--graphite);margin:2px 0 0;">${esc(e.observacao)}</p>` : ''}
+        </div>
+        <div style="text-align:right;font-size:12px;display:flex;flex-direction:column;gap:4px;">
+          ${e.arquivo_url ? `<a href="${esc(e.arquivo_url)}" target="_blank" rel="noopener" style="color:var(--terracotta);">${esc(e.nome_arquivo || 'arquivo')}</a>` : ''}
+          ${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener" style="color:var(--terracotta);">link</a>` : ''}
+          <button class="remove-link" onclick="excluirEntrega('${e.id}')">remover</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function registrarEntrega(e){
+  e.preventDefault();
+  const arquivo = document.getElementById('enArquivo').files[0];
+  let arquivoUrl = null, nomeArquivo = null;
+  if(arquivo){
+    arquivoUrl = await uploadAnexo(arquivo);
+    if(!arquivoUrl) return;
+    nomeArquivo = arquivo.name;
+  }
+  const resultado = await sb.from('projeto_entregas').insert({
+    projeto_id: projetoAtualId,
+    documento: document.getElementById('enDocumento').value.trim(),
+    revisao: document.getElementById('enRevisao').value.trim(),
+    etapa_id: document.getElementById('enEtapa').value || null,
+    data_envio: document.getElementById('enData').value,
+    destinatario: document.getElementById('enDestinatario').value.trim() || null,
+    canal: document.getElementById('enCanal').value || null,
+    link: document.getElementById('enLink').value.trim() || null,
+    arquivo_url: arquivoUrl,
+    nome_arquivo: nomeArquivo,
+    observacao: document.getElementById('enObservacao').value.trim() || null,
+  });
+  if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)){
+    alert('As entregas precisam do SQL entregas-revisoes.sql rodado 1 vez no Supabase.');
+    return;
+  }
+  if(checarErro(resultado, 'registrar entrega')) return;
+  e.target.reset();
+  toggleForm('formEntrega', false);
+  loadEntregas();
+}
+async function excluirEntrega(id){
+  await excluirComConfirmacao('projeto_entregas', id, 'esse registro de entrega', () => loadEntregas());
+}
+
 async function loadAnexos(){
   const [{ data: anexos }, { data: etapas }, { data: tarefas }] = await Promise.all([
     sb.from('anexos').select('id,nome_arquivo,url,etapa_id,tarefa_id,visivel_cliente,criado_em,etapas(nome),tarefas(titulo)').eq('projeto_id', projetoAtualId).order('criado_em',{ascending:false}),
@@ -6933,7 +7043,7 @@ async function atualizarStatusEspecificacao(id, status){
   loadEspecificacoes();
 }
 async function excluirEspecificacao(id){
-  await excluirComConfirmacao('projeto_especificacoes', id, 'esse item especificado', () => loadEspecificacoes());
+  await excluirComConfirmacao('projeto_especificacoes','projeto_entregas', id, 'esse item especificado', () => loadEspecificacoes());
 }
 
 /* ================= ATAS DE REUNIÃO ================= */

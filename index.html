@@ -680,6 +680,44 @@
 
       <!-- Sub-aba: Anexos -->
       <div id="pdtab-anexos" class="pd-tabcontent hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <p class="label" style="margin:0;font-size:13px;">Entregas e revisões</p>
+          <button class="btn" onclick="toggleForm('formEntrega')">+ Registrar entrega</button>
+        </div>
+        <form id="formEntrega" class="form-box hidden" onsubmit="registrarEntrega(event)" style="max-width:560px;">
+          <div style="display:flex;gap:8px;">
+            <input id="enDocumento" required list="enDocumentosLista" placeholder="Documento (ex: Planta baixa)" style="flex:2;" />
+            <datalist id="enDocumentosLista"></datalist>
+            <input id="enRevisao" required placeholder="Revisão (ex: R02)" style="flex:1;" />
+          </div>
+          <select id="enEtapa"><option value="">Sem etapa vinculada</option></select>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Data do envio</label>
+            <input id="enData" type="date" required style="flex:1;" />
+          </div>
+          <div style="display:flex;gap:8px;">
+            <input id="enDestinatario" placeholder="Para quem (ex: engenheiro, cliente)" style="flex:1;" />
+            <select id="enCanal" style="flex:1;">
+              <option value="">Canal</option>
+              <option value="portal">Portal do cliente</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="email">E-mail</option>
+              <option value="presencial">Presencial / impresso</option>
+              <option value="outro">Outro</option>
+            </select>
+          </div>
+          <input id="enLink" placeholder="Link do arquivo (opcional)" />
+          <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Arquivo (opcional)</label>
+          <input id="enArquivo" type="file" style="margin-bottom:10px;" />
+          <textarea id="enObservacao" placeholder="Observação (ex: ajuste da escada conforme reunião)" rows="2" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="btn">Registrar entrega</button>
+            <button type="button" class="btn-ghost" onclick="toggleForm('formEntrega', false)">Cancelar</button>
+          </div>
+        </form>
+        <div id="listaEntregas" style="margin-bottom:32px;"></div>
+
+        <p class="label" style="margin:0 0 12px;font-size:13px;">Anexos do projeto</p>
         <form onsubmit="adicionarAnexo(event)" class="form-box" style="max-width:520px;">
           <input id="anArquivo" type="file" required style="margin-bottom:10px;" />
           <select id="anEtapa"><option value="">Sem etapa vinculada</option></select>
