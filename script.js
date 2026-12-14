@@ -678,6 +678,8 @@ async function renderCentralHoje(tarefas, compromissos){
   const [
     { data: parcelas }, { data: despesas }, { data: aprovacoes },
     { data: propostas }, { data: etapas }, { data: execEtapas },
+    { data: propostasLigadas }, { data: calculos }, { data: todasEtapas },
+    { data: tarefasProjetos }, { data: registrosTempo },
   ] = await Promise.all([
     sb.from('financeiro_parcelas').select('id,descricao,valor,vencimento,status,projeto_id,projetos(nome,clientes(nome_completo))').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
     sb.from('despesas').select('id,descricao,valor,vencimento,status').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
@@ -685,6 +687,11 @@ async function renderCentralHoje(tarefas, compromissos){
     sb.from('propostas').select('id,titulo,status,lead_nome,enviada_em,validade_dias,clientes(nome_completo)').in('status', ['enviada','vista']).order('enviada_em', { ascending:true }),
     sb.from('etapas').select('id,nome,status,data_fim,projeto_id,projetos(nome)').eq('status','em_andamento'),
     sb.from('v_etapas_execucao').select('etapa_id,percentual_execucao'),
+    sb.from('propostas').select('id,projeto_id').not('projeto_id','is',null),
+    sb.from('proposta_calculo').select('*'),
+    sb.from('etapas').select('id,nome,projeto_id,projetos(nome)'),
+    sb.from('tarefas').select('id,etapa_id,projeto_id'),
+    sb.from('tarefas_tempo').select('tarefa_id,etapa_id,duracao_segundos').not('duracao_segundos','is',null),
   ]);
 
   const itens = [];
@@ -825,6 +832,36 @@ async function renderCentralHoje(tarefas, compromissos){
         acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${et.projeto_id}',aba:'etapas'})`),
       });
     }
+  });
+
+
+  // Horas orçadas — etapa acima de 80% do cálculo da proposta ligada
+  const calculoPorProposta = new Map((calculos || []).map(c => [c.proposta_id, c]));
+  (propostasLigadas || []).forEach(prop => {
+    const calc = calculoPorProposta.get(prop.id);
+    if(!calc || !prop.projeto_id) return;
+    const pacoteChave = ['pocket','essencial','premium'].includes(calc.pacote_fechado) ? calc.pacote_fechado : 'essencial';
+    const etapasProjeto = (todasEtapas || []).filter(e => e.projeto_id === prop.projeto_id);
+    const tarefasProjeto = (tarefasProjetos || []).filter(t => t.projeto_id === prop.projeto_id);
+    const idsTarefas = new Set(tarefasProjeto.map(t => t.id));
+    const idsEtapas = new Set(etapasProjeto.map(e => e.id));
+    const registrosProjeto = (registrosTempo || []).filter(r =>
+      (r.tarefa_id && idsTarefas.has(r.tarefa_id)) || (r.etapa_id && idsEtapas.has(r.etapa_id)));
+    const seg = segundosPorEtapaCalculo(etapasProjeto, tarefasProjeto, registrosProjeto);
+    ETAPAS_CALCULO.forEach(et => {
+      const orcado = numeroCalculo(calc.horas?.[et.chave]?.[pacoteChave]);
+      if(orcado <= 0) return;
+      const trabalhado = (seg[et.chave] || 0) / 3600;
+      const pct = Math.round((trabalhado / orcado) * 100);
+      if(pct < 80) return;
+      itens.push({
+        grupo: pct > 100 ? 0 : 2, data: hojeStr,
+        tag: pct > 100 ? 'Horas · passou do orçado' : 'Horas · perto do limite',
+        titulo: `${et.nome} em ${pct}% das horas orçadas`,
+        detalhe: `${etapasProjeto[0]?.projetos?.nome || 'Projeto'} · ${fmtHorasDecimal(trabalhado)} de ${fmtHorasDecimal(orcado)} orçadas`,
+        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${prop.projeto_id}',aba:'produtividade'})`),
+      });
+    });
   });
 
   itens.sort((a, b) => a.grupo - b.grupo || String(a.data).localeCompare(String(b.data)));
@@ -8186,6 +8223,146 @@ async function alternarAtaVisivelCliente(id, visivelAtual){
 }
 
 /* ================= PRODUTIVIDADE DO PROJETO ================= */
+/* ---- Orçado x realizado por etapa ----
+   Horas orçadas vêm do cálculo interno da proposta ligada ao projeto;
+   horas trabalhadas vêm do cronômetro, resumidas como SAMI.
+   Sem cálculo, vale o comparativo manual de horas estimadas nas etapas. */
+function normalizarNomeEtapa(nome){
+  return String(nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+function etapaCalculoDaEtapaProjeto(nomeEtapa){
+  const n = normalizarNomeEtapa(nomeEtapa);
+  if(n.includes('briefing') || n.includes('levantamento')) return 'briefing';
+  if(n.includes('estudo')) return 'estudo';
+  if(n.includes('anteprojeto')) return 'anteprojeto';
+  if(n.includes('executivo')) return 'executivo';
+  return null;
+}
+function segundosPorEtapaCalculo(etapas, tarefas, registros){
+  const mapaEtapa = new Map((etapas || []).map(e => [e.id, e.nome]));
+  const mapaTarefa = new Map((tarefas || []).map(t => [t.id, t]));
+  const seg = { briefing:0, estudo:0, anteprojeto:0, executivo:0 };
+  (registros || []).forEach(r => {
+    let nomeEtapa = null;
+    if(r.etapa_id && mapaEtapa.has(r.etapa_id)) nomeEtapa = mapaEtapa.get(r.etapa_id);
+    else if(r.tarefa_id && mapaTarefa.get(r.tarefa_id)?.etapa_id) nomeEtapa = mapaEtapa.get(mapaTarefa.get(r.tarefa_id).etapa_id);
+    const chave = etapaCalculoDaEtapaProjeto(nomeEtapa);
+    if(chave) seg[chave] += r.duracao_segundos || 0;
+  });
+  return seg;
+}
+function fmtHorasDecimal(h){
+  return (Math.round(h * 10) / 10).toFixed(1).replace('.', ',').replace(',0', '') + 'h';
+}
+async function definirPacoteFechado(chave){
+  const propostaId = window._orcadoPropostaId;
+  if(!propostaId) return;
+  const resultado = await sb.from('proposta_calculo').update({ pacote_fechado: chave }).eq('proposta_id', propostaId);
+  if(resultado && resultado.error){
+    alert('Não consegui guardar o pacote fechado: ' + resultado.error.message + '\nConfira se o SQL orcado-realizado.sql já foi rodado no Supabase.');
+    return;
+  }
+  loadProdutividadeProjeto();
+}
+async function ligarPropostaAoProjeto(){
+  const sel = document.getElementById('orcadoPropostaSelect');
+  if(!sel || !sel.value) return;
+  const resultado = await sb.from('propostas').update({ projeto_id: projetoAtualId }).eq('id', sel.value);
+  if(checarErro(resultado, 'ligar proposta ao projeto')) return;
+  loadProdutividadeProjeto();
+}
+async function blocoOrcadoRealizado(etapas, tarefas, registros){
+  const { data: proposta } = await sb.from('propostas')
+    .select('id,titulo').eq('projeto_id', projetoAtualId)
+    .order('criado_em', { ascending:false }).limit(1).maybeSingle();
+
+  if(!proposta){
+    const [{ data: calculos }, { data: propostas }] = await Promise.all([
+      sb.from('proposta_calculo').select('proposta_id'),
+      sb.from('propostas').select('id,titulo,lead_nome,clientes(nome_completo)').is('projeto_id', null).order('criado_em', { ascending:false }).limit(50),
+    ]);
+    const comCalculo = new Set((calculos || []).map(c => c.proposta_id));
+    const opcoes = (propostas || []).filter(p => comCalculo.has(p.id));
+    if(opcoes.length === 0) return { html:'', temCalculo:false };
+    return { temCalculo:false, html: `
+      <div class="card" style="margin-bottom:24px;">
+        <p class="label" style="margin:0 0 4px;">Horas orçadas × trabalhadas</p>
+        <p class="muted" style="margin:0 0 12px;">Este projeto ainda não está ligado a uma proposta. Ligue uma vez para trazer as horas do cálculo interno, sem redigitar nas etapas.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <select id="orcadoPropostaSelect" style="flex:1;min-width:220px;border:1px solid var(--line);border-radius:9px;padding:9px 10px;">
+            ${opcoes.map(p => `<option value="${p.id}">${esc(p.titulo)}${(p.clientes?.nome_completo || p.lead_nome) ? ' — ' + esc(p.clientes?.nome_completo || p.lead_nome) : ''}</option>`).join('')}
+          </select>
+          <button type="button" class="btn" onclick="ligarPropostaAoProjeto()">Ligar proposta</button>
+        </div>
+      </div>` };
+  }
+
+  const { data: calc } = await sb.from('proposta_calculo').select('*').eq('proposta_id', proposta.id).maybeSingle();
+  if(!calc){
+    return { temCalculo:false, html: `
+      <div class="card" style="margin-bottom:24px;">
+        <p class="label" style="margin:0 0 4px;">Horas orçadas × trabalhadas</p>
+        <p class="muted" style="margin:0 0 12px;">A proposta ligada a este projeto ainda não tem cálculo interno preenchido. Preencha as horas por etapa lá e o comparativo aparece aqui sozinho.</p>
+        <button type="button" class="btn" onclick="navigate('proposta-detalhe',{propostaId:'${proposta.id}'})">Abrir proposta</button>
+      </div>` };
+  }
+
+  window._orcadoPropostaId = proposta.id;
+  const pacote = PACOTES_CALCULO.find(pk => pk.chave === calc.pacote_fechado) || PACOTES_CALCULO[1];
+  const seg = segundosPorEtapaCalculo(etapas, tarefas, registros);
+  const linhas = ETAPAS_CALCULO.map(et => {
+    const orcado = numeroCalculo(calc.horas?.[et.chave]?.[pacote.chave]);
+    const trabalhado = (seg[et.chave] || 0) / 3600;
+    const pct = orcado > 0 ? Math.round((trabalhado / orcado) * 100) : null;
+    return { ...et, orcado, trabalhado, pct };
+  }).filter(l => l.orcado > 0 || l.trabalhado > 0);
+  const totalOrcado = linhas.reduce((s, l) => s + l.orcado, 0);
+  const totalTrabalhado = linhas.reduce((s, l) => s + l.trabalhado, 0);
+  const pctTotal = totalOrcado > 0 ? Math.round((totalTrabalhado / totalOrcado) * 100) : 0;
+  const corTotal = pctTotal > 100 ? 'var(--alert)' : pctTotal >= 80 ? 'var(--terracotta)' : 'var(--sage)';
+
+  const situacao = l => {
+    if(l.pct === null) return '<span style="color:var(--graphite);">Sem horas orçadas</span>';
+    if(l.pct > 100) return `<span style="color:var(--alert);font-weight:700;">Passou ${fmtHorasDecimal(l.trabalhado - l.orcado)} do orçado</span>`;
+    if(l.pct >= 80) return '<span style="color:var(--terracottaDark);font-weight:700;">Perto do limite</span>';
+    if(l.trabalhado > 0) return '<span style="color:var(--sage);font-weight:700;">Dentro do previsto</span>';
+    return '<span style="color:var(--graphite);">Ainda não começou</span>';
+  };
+
+  return { temCalculo:true, html: `
+    <div class="card" style="margin-bottom:24px;border-left:3px solid ${corTotal};">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;margin-bottom:14px;">
+        <div>
+          <p class="label" style="margin:0 0 4px;">Horas orçadas × trabalhadas</p>
+          <p class="muted" style="margin:0;font-size:12.5px;">Horas do cálculo interno da proposta · trabalhado pelo cronômetro, resumido como SAMI.</p>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:12.5px;font-weight:700;">Pacote fechado:</span>
+          ${PACOTES_CALCULO.map(pk => `<button type="button" onclick="definirPacoteFechado('${pk.chave}')" style="border:1px solid ${pk.chave === pacote.chave ? 'var(--ink)' : 'var(--line)'};background:${pk.chave === pacote.chave ? 'var(--ink)' : '#fff'};color:${pk.chave === pacote.chave ? '#fff' : 'var(--ink)'};border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:${pk.chave === pacote.chave ? '700' : '400'};cursor:pointer;">${pk.nome}</button>`).join('')}
+        </div>
+      </div>
+      <div style="display:flex;gap:26px;flex-wrap:wrap;margin-bottom:12px;">
+        <div><p class="label" style="margin:0;">Orçadas</p><p style="font-size:22px;font-weight:700;margin:2px 0 0;">${fmtHorasDecimal(totalOrcado)}</p></div>
+        <div><p class="label" style="margin:0;">Trabalhadas</p><p style="font-size:22px;font-weight:700;margin:2px 0 0;">${fmtHorasDecimal(totalTrabalhado)}</p></div>
+        <div><p class="label" style="margin:0;">Consumo</p><p style="font-size:22px;font-weight:700;color:${corTotal};margin:2px 0 0;">${pctTotal}%</p></div>
+      </div>
+      <div class="bar" style="height:8px;margin-bottom:16px;"><div style="width:${Math.min(100, pctTotal)}%;background:${corTotal};"></div></div>
+      <table>
+        <thead><tr><th>Etapa</th><th style="text-align:right;">Orçado</th><th style="text-align:right;">Trabalhado</th><th style="text-align:right;">Consumo</th><th>Situação</th></tr></thead>
+        <tbody>
+          ${linhas.map(l => `<tr>
+            <td>${esc(l.nome)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmtHorasDecimal(l.orcado)}</td>
+            <td style="text-align:right;font-family:'IBM Plex Mono',monospace;">${fmtHorasDecimal(l.trabalhado)}</td>
+            <td style="text-align:right;font-weight:700;${l.pct > 100 ? 'color:var(--alert);' : ''}">${l.pct === null ? '—' : l.pct + '%'}</td>
+            <td>${situacao(l)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <p class="muted" style="margin:12px 0 0;font-size:12px;">Etapa acima de 80% das horas orçadas aparece na Central de hoje; acima de 100%, entra como urgente. Ao fechar o projeto, esse comparativo mostra onde ajustar as horas do próximo cálculo.</p>
+    </div>` };
+}
+
 async function loadProdutividadeProjeto(){
   await ensureChartJs();
   const cont = document.getElementById('produtividadeConteudo');
@@ -8206,8 +8383,9 @@ async function loadProdutividadeProjeto(){
   );
 
   if(registrosDoProjeto.length === 0){
+    const orcado = await blocoOrcadoRealizado(etapas, tarefas, registrosDoProjeto);
     const projTotal = (etapas||[]).reduce((s,e) => s + Number(e.horas_projetadas||0), 0);
-    cont.innerHTML = `<div class="card" style="max-width:560px;">
+    cont.innerHTML = orcado.html + `<div class="card" style="max-width:560px;">
       <p class="label">Produtividade</p>
       <p class="muted" style="margin-top:0;">Nenhum tempo cronometrado nesse projeto ainda. Use o botão "▶ Iniciar" nas tarefas (aba Tarefas) pra começar a medir.</p>
       ${projTotal > 0 ? `<p style="margin:10px 0 0;font-size:13.5px;">Já existem <b>${projTotal.toFixed(1).replace('.',',')}h</b> estimadas nas etapas desse projeto — assim que começar a cronometrar, o comparativo aparece aqui.</p>` : ''}
@@ -8323,7 +8501,8 @@ async function loadProdutividadeProjeto(){
       <p class="muted" style="margin:0;">Preencha "Horas estimadas" nas etapas (aba Etapas) pra ver aqui se o projeto está dentro do previsto.</p>
     </div>`;
 
-  cont.innerHTML = blocoComparativo + `
+  const orcado = await blocoOrcadoRealizado(etapas, tarefas, registrosDoProjeto);
+  cont.innerHTML = orcado.html + (orcado.temCalculo ? '' : blocoComparativo) + `
     <div class="grid cards4" style="margin-bottom:24px;">
       <div class="card"><p class="label">Tempo total</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;color:var(--terracotta);">${fmtHoras(totalSeg)}</p></div>
       <div class="card"><p class="label">Tarefas cronometradas</p><p style="font-size:24px;font-weight:700;font-family:'Space Grotesk',sans-serif;">${tarefasComTempo}<span style="font-size:14px;font-weight:400;color:var(--graphite);"> de ${totalTarefas}</span></p></div>
