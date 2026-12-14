@@ -610,9 +610,26 @@ async function concluirTarefaCentral(id){
   if(checarErro(r, 'concluir tarefa')) return;
   loadInicio();
 }
+function linkWhatsTelefone(telefone){
+  const digitos = String(telefone || '').replace(/\D/g, '');
+  if(digitos.length < 10) return null;
+  return 'https://wa.me/' + (digitos.length <= 11 ? '55' + digitos : digitos);
+}
+/* Registra a mensagem pronta da Central e devolve o rótulo do botão:
+   WhatsApp quando há telefone do cliente, copiar quando não há. */
+function registrarMensagemCentral(chave, texto, telefone){
+  _centralMensagens[chave] = { texto, telefone: telefone || null };
+  return linkWhatsTelefone(telefone) ? 'WhatsApp' : 'Copiar mensagem';
+}
 function prepararMensagemCentral(chave){
-  const texto = _centralMensagens[chave] || '';
-  if(!texto) return;
+  const mensagem = _centralMensagens[chave];
+  if(!mensagem) return;
+  const texto = typeof mensagem === 'string' ? mensagem : mensagem.texto;
+  const link = typeof mensagem === 'string' ? null : linkWhatsTelefone(mensagem.telefone);
+  if(link){
+    window.open(`${link}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    return;
+  }
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(texto)
       .then(() => alert('Mensagem copiada. É só colar no WhatsApp, conferir e enviar.'))
@@ -681,10 +698,10 @@ async function renderCentralHoje(tarefas, compromissos){
     { data: propostasLigadas }, { data: calculos }, { data: todasEtapas },
     { data: tarefasProjetos }, { data: registrosTempo },
   ] = await Promise.all([
-    sb.from('financeiro_parcelas').select('id,descricao,valor,vencimento,status,projeto_id,projetos(nome,clientes(nome_completo))').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
+    sb.from('financeiro_parcelas').select('id,descricao,valor,vencimento,status,projeto_id,projetos(nome,clientes(nome_completo,telefones))').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
     sb.from('despesas').select('id,descricao,valor,vencimento,status').neq('status','pago').lte('vencimento', limiteStr).order('vencimento'),
-    sb.from('aprovacoes_cliente').select('id,titulo,status,criado_em,data_resposta,visto_pela_equipe,projeto_id,projetos(nome)').order('criado_em', { ascending:false }),
-    sb.from('propostas').select('id,titulo,status,lead_nome,enviada_em,validade_dias,clientes(nome_completo)').in('status', ['enviada','vista']).order('enviada_em', { ascending:true }),
+    sb.from('aprovacoes_cliente').select('id,titulo,status,criado_em,data_resposta,visto_pela_equipe,projeto_id,projetos(nome,clientes(nome_completo,telefones))').order('criado_em', { ascending:false }),
+    sb.from('propostas').select('id,titulo,status,lead_nome,lead_telefone,enviada_em,validade_dias,clientes(nome_completo,telefones)').in('status', ['enviada','vista']).order('enviada_em', { ascending:true }),
     sb.from('etapas').select('id,nome,status,data_fim,projeto_id,projetos(nome)').eq('status','em_andamento'),
     sb.from('v_etapas_execucao').select('etapa_id,percentual_execucao'),
     sb.from('propostas').select('id,projeto_id').not('projeto_id','is',null),
@@ -705,13 +722,16 @@ async function renderCentralHoje(tarefas, compromissos){
       ? `vencida há ${diasEntre(p.vencimento, hojeStr)} ${diasEntre(p.vencimento, hojeStr) === 1 ? 'dia' : 'dias'}`
       : p.vencimento === hojeStr ? 'vence hoje' : `vence em ${fmtDataBR(p.vencimento)}`;
     const chave = 'parcela-' + p.id;
-    _centralMensagens[chave] = `Olá, ${nome}. Passando para lembrar da parcela ${p.descricao || ''} do projeto ${p.projetos?.nome || ''}, no valor de ${fmtMoeda(p.valor)}, com vencimento em ${fmtDataBR(p.vencimento)}. Qualquer dúvida, me chama por aqui. Obrigada!`;
+    const primeiroNome = String(nome).trim().split(' ')[0];
+    const rotuloMsg = registrarMensagemCentral(chave,
+      `Olá, ${primeiroNome}. Passando para lembrar da parcela ${p.descricao || ''} do projeto ${p.projetos?.nome || ''}, no valor de ${fmtMoeda(p.valor)}, com vencimento em ${fmtDataBR(p.vencimento)}. Qualquer dúvida, me chama por aqui. Obrigada!`,
+      p.projetos?.clientes?.telefones);
     itens.push({
       grupo, data: p.vencimento, tag: 'Financeiro',
       titulo: `Parcela ${quando}`,
       detalhe: `${nome}${p.descricao ? ' · ' + p.descricao : ''}`,
       valor: p.valor,
-      acoes: btnContorno('Preparar cobrança', `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('financeiro',{subaba:'receber'})`),
+      acoes: btnContorno(rotuloMsg, `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('financeiro',{subaba:'receber'})`),
     });
   });
 
@@ -741,11 +761,17 @@ async function renderCentralHoje(tarefas, compromissos){
       });
     } else if(a.status === 'pendente' && a.criado_em && diasEntre(a.criado_em.slice(0,10), hojeStr) >= 3){
       const dias = diasEntre(a.criado_em.slice(0,10), hojeStr);
+      const nomeCliente = a.projetos?.clientes?.nome_completo || '';
+      const primeiroNome = nomeCliente.trim().split(' ')[0];
+      const chave = 'aprovacao-' + a.id;
+      const rotuloMsg = registrarMensagemCentral(chave,
+        `Olá${primeiroNome ? ', ' + primeiroNome : ''}. Passando para saber se você conseguiu ver ${a.titulo} do projeto ${a.projetos?.nome || ''} no seu link de acompanhamento. Se precisar de algum ajuste, me chama por aqui. Obrigada!`,
+        a.projetos?.clientes?.telefones);
       itens.push({
         grupo: 2, data: a.criado_em.slice(0,10), tag: 'Cliente · aguardando',
         titulo: `Aprovação esperando retorno há ${dias} dias`,
         detalhe: `${a.titulo} · ${a.projetos?.nome || 'Projeto'}`,
-        acoes: btnAbrir(`navigate('projeto-detalhe',{projetoId:'${a.projeto_id}',aba:'aprovacoes'})`),
+        acoes: btnContorno(rotuloMsg, `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('projeto-detalhe',{projetoId:'${a.projeto_id}',aba:'aprovacoes'})`),
       });
     }
   });
@@ -769,11 +795,14 @@ async function renderCentralHoje(tarefas, compromissos){
     }
     if(grupo === null) return;
     const chave = 'proposta-' + p.id;
-    _centralMensagens[chave] = `Olá, ${nome}. Você conseguiu ver a proposta ${p.titulo}? Fico à disposição para ajustar o que precisar e tirar qualquer dúvida. Obrigada!`;
+    const primeiroNome = String(nome).trim().split(' ')[0];
+    const rotuloMsg = registrarMensagemCentral(chave,
+      `Olá, ${primeiroNome}. Você conseguiu ver a proposta ${p.titulo}? Fico à disposição para ajustar o que precisar e tirar qualquer dúvida. Obrigada!`,
+      p.clientes?.telefones || p.lead_telefone);
     itens.push({
       grupo, data: limiteValidade || hojeStr, tag: 'Proposta',
       titulo, detalhe,
-      acoes: btnContorno('Preparar mensagem', `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('proposta-detalhe',{propostaId:'${p.id}'})`),
+      acoes: btnContorno(rotuloMsg, `prepararMensagemCentral('${chave}')`) + btnAbrir(`navigate('proposta-detalhe',{propostaId:'${p.id}'})`),
     });
   });
 
