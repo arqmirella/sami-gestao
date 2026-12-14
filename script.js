@@ -6233,15 +6233,17 @@ async function atualizarCabecalhoRevisao(checklistId, revisadoPor, dataRevisao, 
 }
 
 /* ================= APROVAÇÕES DO CLIENTE (via portal) ================= */
-const TIPO_APROVACAO_LABEL = { briefing:'Briefing', estudo_preliminar:'Estudo Preliminar', executivo:'Projeto Executivo', imagens_3d:'Imagens 3D', dados_contrato:'Dados para o contrato', termo_anteprojeto:'Termo de Anteprojeto', termo_finalizacao:'Termo de Finalização', outro:'Outro' };
+const TIPO_APROVACAO_LABEL = { briefing:'Briefing', estudo_preliminar:'Estudo Preliminar', executivo:'Projeto Executivo', imagens_3d:'Imagens 3D', dados_contrato:'Dados para o contrato', termo_anteprojeto:'Termo de Anteprojeto', termo_finalizacao:'Termo de Finalização', aditivo:'Aditivo', outro:'Outro' };
 const STATUS_APROVACAO_LABEL = { pendente:'Aguardando cliente', aprovado:'Aprovado', alteracoes:'Ajustes solicitados' };
 const STATUS_APROVACAO_COR = { pendente:'var(--clay)', aprovado:'var(--sage)', alteracoes:'var(--alert)' };
 
 function ajustarTituloAprovacao(){
   const tipo = document.getElementById('apTipo').value;
   const campoTitulo = document.getElementById('apTitulo');
-  if(!campoTitulo.value.trim() || Object.values(TIPO_APROVACAO_LABEL).some(l => campoTitulo.value === `Aprovação — ${l}`)){
-    campoTitulo.value = `Aprovação — ${TIPO_APROVACAO_LABEL[tipo]}`;
+  document.getElementById('blocoAditivo')?.classList.toggle('hidden', tipo !== 'aditivo');
+  const padroes = Object.values(TIPO_APROVACAO_LABEL).map(l => `Aprovação — ${l}`).concat(['Aditivo ao projeto']);
+  if(!campoTitulo.value.trim() || padroes.includes(campoTitulo.value)){
+    campoTitulo.value = tipo === 'aditivo' ? 'Aditivo ao projeto' : `Aprovação — ${TIPO_APROVACAO_LABEL[tipo]}`;
   }
 }
 
@@ -6275,7 +6277,7 @@ async function loadGaleria3D(){
 
 async function loadAprovacoes(){
   const [{ data: aprovacoes }, { data: etapas }] = await Promise.all([
-    sb.from('aprovacoes_cliente').select('id,tipo,titulo,descricao,status,comentario_cliente,data_resposta,criado_em,visto_pela_equipe,etapa_id,eh_checklist,dados_nome,dados_cpf,dados_rg,dados_nascimento,dados_estado_civil,dados_profissao,dados_endereco,dados_telefones,dados_email,dados_forma_pagamento,dados_conjuge_nome,dados_conjuge_nascimento,dados_conjuge_profissao,dados_conjuge_telefones,dados_conjuge_email,dados_obra_endereco,dados_zelador_nome,dados_zelador_contato,dados_sindico_nome,dados_sindico_contato,etapas(nome),aprovacao_imagens(url),aprovacao_checklist_itens(id,item,marcado)').eq('projeto_id', projetoAtualId).order('criado_em', { ascending: false }),
+    sb.from('aprovacoes_cliente').select('id,tipo,titulo,descricao,status,comentario_cliente,data_resposta,criado_em,visto_pela_equipe,etapa_id,eh_checklist,aditivo_valor,aditivo_prazo_dias,aditivo_pagamento,aditivo_parcela_gerada_em,dados_nome,dados_cpf,dados_rg,dados_nascimento,dados_estado_civil,dados_profissao,dados_endereco,dados_telefones,dados_email,dados_forma_pagamento,dados_conjuge_nome,dados_conjuge_nascimento,dados_conjuge_profissao,dados_conjuge_telefones,dados_conjuge_email,dados_obra_endereco,dados_zelador_nome,dados_zelador_contato,dados_sindico_nome,dados_sindico_contato,etapas(nome),aprovacao_imagens(url),aprovacao_checklist_itens(id,item,marcado)').eq('projeto_id', projetoAtualId).order('criado_em', { ascending: false }),
     sb.from('etapas').select('id,nome').eq('projeto_id', projetoAtualId),
   ]);
 
@@ -6286,6 +6288,16 @@ async function loadAprovacoes(){
   const naoVistas = (aprovacoes||[]).filter(a => a.status!=='pendente' && !a.visto_pela_equipe);
   if(naoVistas.length > 0){
     await sb.from('aprovacoes_cliente').update({ visto_pela_equipe: true }).in('id', naoVistas.map(a => a.id));
+  }
+
+  const aditivosAprovados = (aprovacoes || []).filter(a => a.tipo === 'aditivo' && a.status === 'aprovado');
+  const resumoAd = document.getElementById('resumoAditivos');
+  if(resumoAd){
+    resumoAd.innerHTML = aditivosAprovados.length === 0 ? '' : `
+      <div class="card" style="margin-bottom:16px;border-left:3px solid var(--terracotta);">
+        <p class="label" style="margin:0 0 4px;">Aditivos aprovados</p>
+        <p style="margin:0;font-size:13.5px;">${aditivosAprovados.length} ${aditivosAprovados.length === 1 ? 'aditivo' : 'aditivos'} · <b>${fmtMoeda(aditivosAprovados.reduce((soma,a) => soma + Number(a.aditivo_valor || 0), 0))}</b> · ${aditivosAprovados.reduce((soma,a) => soma + Number(a.aditivo_prazo_dias || 0), 0)} dias úteis extras</p>
+      </div>`;
   }
 
   const cont = document.getElementById('listaAprovacoes');
@@ -6309,6 +6321,14 @@ async function loadAprovacoes(){
       </div>
       ${a.descricao ? `<p style="font-size:12.5px;color:var(--graphite);margin:6px 0;white-space:pre-wrap;">${esc(a.descricao)}</p>` : ''}
       ${(a.aprovacao_imagens||[]).length>0 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">${a.aprovacao_imagens.map(img => `<div class="proj-thumb" style="width:70px;height:70px;background-image:url('${esc(img.url)}');margin:0;"></div>`).join('')}</div>` : ''}
+      ${a.tipo==='aditivo' ? `
+        <div style="background:var(--paper);border-radius:9px;padding:10px;margin:8px 0;">
+          <p style="font-size:13px;margin:0;"><b>Valor:</b> ${a.aditivo_valor ? fmtMoeda(a.aditivo_valor) : '—'}${a.aditivo_prazo_dias ? ` · <b>Prazo extra:</b> ${a.aditivo_prazo_dias} dias úteis` : ''}</p>
+          ${a.aditivo_pagamento ? `<p style="font-size:12.5px;margin:3px 0 0;color:var(--graphite);">Pagamento: ${esc(a.aditivo_pagamento)}</p>` : ''}
+          ${a.status==='aprovado' && a.aditivo_valor && !a.aditivo_parcela_gerada_em ? `<button type="button" class="btn" style="margin-top:10px;padding:8px 12px;" onclick="gerarParcelaAditivo('${a.id}')">Gerar parcela no Financeiro</button>` : ''}
+          ${a.aditivo_parcela_gerada_em ? `<p class="muted" style="font-size:11.5px;margin:8px 0 0;">Parcela gerada no Financeiro em ${fmtDataBR(a.aditivo_parcela_gerada_em.slice(0,10))}.</p>` : ''}
+        </div>
+      ` : ''}
       ${a.eh_checklist ? `
         <div style="margin-top:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -6359,14 +6379,31 @@ async function criarAprovacao(e){
   if(!titulo) return;
   const ehChecklist = document.getElementById('apEhChecklist').checked;
 
-  const resultado = await sb.from('aprovacoes_cliente').insert({
+  const tipoAprovacao = document.getElementById('apTipo').value;
+  const dadosAprovacao = {
     projeto_id: projetoAtualId,
-    tipo: document.getElementById('apTipo').value,
+    tipo: tipoAprovacao,
     titulo,
     etapa_id: document.getElementById('apEtapa').value || null,
     descricao: document.getElementById('apDescricao').value.trim() || null,
     eh_checklist: ehChecklist,
-  }).select('id').single();
+  };
+  if(tipoAprovacao === 'aditivo'){
+    const valorAditivo = parseValorBR(document.getElementById('apAditivoValor').value);
+    if(!valorAditivo || valorAditivo <= 0){
+      alert('Informe o valor do aditivo para enviar ao cliente.');
+      return;
+    }
+    dadosAprovacao.aditivo_valor = valorAditivo;
+    dadosAprovacao.aditivo_prazo_dias = document.getElementById('apAditivoPrazo').value.trim()
+      ? Number(document.getElementById('apAditivoPrazo').value) : null;
+    dadosAprovacao.aditivo_pagamento = document.getElementById('apAditivoPagamento').value.trim() || null;
+  }
+  let resultado = await sb.from('aprovacoes_cliente').insert(dadosAprovacao).select('id').single();
+  if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error) && tipoAprovacao === 'aditivo'){
+    alert('O aditivo precisa do SQL aditivos.sql rodado 1 vez no Supabase para guardar valor, prazo e pagamento.');
+    return;
+  }
   if(checarErro(resultado, 'criar aprovação')) return;
 
   if(ehChecklist){
@@ -6410,6 +6447,7 @@ async function criarAprovacao(e){
 
   e.target.reset();
   document.getElementById('blocoChecklistAprovacao').classList.add('hidden');
+  document.getElementById('blocoAditivo')?.classList.add('hidden');
   toggleForm('formNovaAprovacao', false);
   loadAprovacoes();
 }
@@ -6447,6 +6485,37 @@ td{padding:6px 0;border-bottom:1px solid #F6F2EC;}
 td:last-child{text-align:right;font-weight:600;}
 .sem-resposta{color:#9C948A;font-style:italic;font-weight:400;}`));
   janela.document.close();
+}
+
+async function gerarParcelaAditivo(id){
+  const { data: aditivo } = await sb.from('aprovacoes_cliente')
+    .select('id,titulo,aditivo_valor,aditivo_pagamento,aditivo_parcela_gerada_em')
+    .eq('id', id).single();
+  if(!aditivo || !aditivo.aditivo_valor) return;
+  if(aditivo.aditivo_parcela_gerada_em){
+    alert('A parcela deste aditivo já foi gerada.');
+    return;
+  }
+  const vencimento = prompt(
+    `Gerar parcela de ${fmtMoeda(aditivo.aditivo_valor)} no Financeiro.\nVencimento (AAAA-MM-DD):`,
+    dataLocalISO());
+  if(!vencimento) return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(vencimento.trim())){
+    alert('Use a data no formato AAAA-MM-DD, por exemplo 2026-12-20.');
+    return;
+  }
+  if(!confirm(`Confirmar parcela de ${fmtMoeda(aditivo.aditivo_valor)} com vencimento em ${fmtDataBR(vencimento.trim())}?`)) return;
+  const resultado = await sb.from('financeiro_parcelas').insert({
+    projeto_id: projetoAtualId,
+    descricao: `Aditivo — ${aditivo.titulo}`,
+    valor: Number(aditivo.aditivo_valor),
+    vencimento: vencimento.trim(),
+  });
+  if(checarErro(resultado, 'gerar parcela do aditivo')) return;
+  await sb.from('aprovacoes_cliente')
+    .update({ aditivo_parcela_gerada_em: new Date().toISOString() }).eq('id', id);
+  alert('Parcela gerada no Financeiro.');
+  loadAprovacoes();
 }
 
 async function marcarAprovacaoManual(id){

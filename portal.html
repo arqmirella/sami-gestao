@@ -276,7 +276,9 @@ async function carregarERenderizar(){
           ? `${marcadosCk}/${itensCk.length} marcados`
           : a.tipo==='dados_contrato'
             ? (a.status==='pendente' ? 'Aguardando seus dados' : 'Dados enviados')
-            : a.status==='aprovado' ? 'Aprovado' : a.status==='alteracoes' ? 'Alterações solicitadas' : 'Aguardando sua análise';
+            : a.tipo==='aditivo'
+              ? (a.status==='aprovado' ? 'Aditivo aprovado' : a.status==='alteracoes' ? 'Ajuste solicitado' : 'Aguardando sua aprovação')
+              : a.status==='aprovado' ? 'Aprovado' : a.status==='alteracoes' ? 'Alterações solicitadas' : 'Aguardando sua análise';
         const capa = (a.imagens||[])[0];
         return `
         <div class="entrega-row" onclick="toggleEntrega('${a.id}')">
@@ -289,6 +291,13 @@ async function carregarERenderizar(){
         </div>
         <div class="entrega-detalhe" id="detalhe-${a.id}">
           ${a.descricao ? `<p class="aprov-desc">${esc(a.descricao)}</p>` : ''}
+          ${a.tipo==='aditivo' ? `
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:10px 0;">
+              <div style="background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:11px;"><div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--graphite);font-weight:700;">Valor do aditivo</div><b style="font-size:17px;">${a.aditivo_valor ? fmtMoeda(a.aditivo_valor) : '—'}</b></div>
+              <div style="background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:11px;"><div style="font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--graphite);font-weight:700;">Prazo extra</div><b style="font-size:17px;">${a.aditivo_prazo_dias ? a.aditivo_prazo_dias + ' dias úteis' : 'Sem prazo extra'}</b></div>
+            </div>
+            ${a.aditivo_pagamento ? `<p class="aprov-desc"><b>Pagamento:</b> ${esc(a.aditivo_pagamento)}</p>` : ''}
+          ` : ''}
           ${(a.imagens||[]).length>0 ? `<div class="aprov-imgs">${a.imagens.map(url => `<img src="${esc(url)}" onclick="event.stopPropagation();window.open('${esc(url)}','_blank')" />`).join('')}</div>` : ''}
           ${a.eh_checklist ? `
             <div onclick="event.stopPropagation();">
@@ -370,7 +379,7 @@ async function carregarERenderizar(){
             </div>
           ` : a.status==='pendente' ? `
             <div class="aprov-botoes" onclick="event.stopPropagation();">
-              <button class="btn-aprovar" onclick="responderAprovacao('${a.id}','aprovado')">✓ Aprovar</button>
+              <button class="btn-aprovar" onclick="responderAprovacao('${a.id}','aprovado')">${a.tipo==='aditivo' ? '✓ Aprovar aditivo' : '✓ Aprovar'}</button>
               <button class="btn-ajustar" onclick="mostrarCaixaComentario('${a.id}')">Solicitar ajuste</button>
             </div>
             <div class="aprov-comentario-box" id="comentario-box-${a.id}" onclick="event.stopPropagation();">

@@ -840,11 +840,21 @@
             <option value="dados_contrato">Dados para o contrato</option>
             <option value="termo_anteprojeto">Termo de Anteprojeto</option>
             <option value="termo_finalizacao">Termo de Finalização</option>
+            <option value="aditivo">Aditivo</option>
             <option value="outro">Outro</option>
           </select>
           <input id="apTitulo" required placeholder="Título (ex: Aprovação do Estudo Preliminar)" />
           <select id="apEtapa"><option value="">Sem etapa vinculada</option></select>
           <textarea id="apDescricao" placeholder="Descrição / o que o cliente deve avaliar (opcional)" rows="3" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
+          <div id="blocoAditivo" class="hidden" style="margin-bottom:10px;padding:12px;background:var(--paper);border-radius:9px;">
+            <p class="muted" style="font-size:11.5px;margin:0 0 10px;">Na descrição acima, escreva o que mudou no escopo. Valor, prazo extra e pagamento aparecem em destaque para o cliente no portal.</p>
+            <div style="display:flex;gap:8px;margin-bottom:8px;">
+              <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Valor do aditivo (R$)</label><input id="apAditivoValor" placeholder="ex: 2400" style="width:100%;" /></div>
+              <div style="flex:1;"><label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Prazo extra (dias úteis)</label><input id="apAditivoPrazo" type="number" min="0" placeholder="ex: 10" style="width:100%;" /></div>
+            </div>
+            <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Pagamento</label>
+            <input id="apAditivoPagamento" placeholder="ex: 50% na aprovação e 50% na entrega" style="width:100%;" />
+          </div>
 
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--graphite);margin-bottom:10px;padding:10px;background:var(--paper);border-radius:9px;">
             <input id="apEhChecklist" type="checkbox" onchange="document.getElementById('blocoChecklistAprovacao').classList.toggle('hidden', !this.checked)" />
@@ -871,6 +881,7 @@
             <button type="button" class="btn-ghost" onclick="toggleForm('formNovaAprovacao', false)">Cancelar</button>
           </div>
         </form>
+        <div id="resumoAditivos"></div>
         <div id="listaAprovacoes"></div>
       </div>
 
