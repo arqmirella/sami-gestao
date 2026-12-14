@@ -7072,7 +7072,7 @@ async function atualizarStatusEspecificacao(id, status){
   loadEspecificacoes();
 }
 async function excluirEspecificacao(id){
-  await excluirComConfirmacao('projeto_especificacoes','projeto_entregas', id, 'esse item especificado', () => loadEspecificacoes());
+  await excluirComConfirmacao('projeto_especificacoes', id, 'esse item especificado', () => loadEspecificacoes());
 }
 
 /* ================= ATAS DE REUNIÃO ================= */
