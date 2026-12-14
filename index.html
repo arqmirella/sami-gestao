@@ -501,6 +501,7 @@
             <p class="pd-grupo-rot">Financeiro</p>
             <div class="pd-grupo-chips">
               <button type="button" class="pd-tab" data-tab="orcamentos" onclick="trocarAbaProjeto('orcamentos')">Orçamentos</button>
+              <button type="button" class="pd-tab" data-tab="especificacoes" onclick="trocarAbaProjeto('especificacoes')">Especificações</button>
             </div>
           </div>
           <div class="pd-grupo">
@@ -713,6 +714,48 @@
           </div>
         </form>
         <div id="listaOrcamentosProjeto"></div>
+      </div>
+
+      <div id="pdtab-especificacoes" class="pd-tabcontent hidden">
+        <div class="grid" style="grid-template-columns:repeat(3,1fr);max-width:640px;margin-bottom:16px;">
+          <div class="card"><p class="label">Especificado</p><p id="espTotalEspecificado" style="font-size:19px;font-weight:600;margin:0;"></p><p class="muted" id="espQtdEspecificado" style="font-size:11.5px;margin:2px 0 0;"></p></div>
+          <div class="card"><p class="label">Aprovado</p><p id="espTotalAprovado" style="font-size:19px;font-weight:600;margin:0;"></p><p class="muted" id="espQtdAprovado" style="font-size:11.5px;margin:2px 0 0;"></p></div>
+          <div class="card"><p class="label">Comprado</p><p id="espTotalComprado" style="font-size:19px;font-weight:600;margin:0;color:var(--sage);"></p><p class="muted" id="espQtdComprado" style="font-size:11.5px;margin:2px 0 0;"></p></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px;">
+          <button class="btn" onclick="toggleForm('formEspecificacao')">+ Novo item</button>
+          <select id="espFiltroAmbiente" onchange="renderEspecificacoes()" style="border:1px solid var(--line);border-radius:9px;padding:8px 10px;"><option value="">Todos os ambientes</option></select>
+        </div>
+        <form id="formEspecificacao" class="form-box hidden" onsubmit="salvarEspecificacao(event)">
+          <input type="hidden" id="espId" />
+          <input id="espItem" required placeholder="Item (ex: Porcelanato Portinari York SGR 90x90)" />
+          <input id="espAmbiente" list="espAmbientesLista" placeholder="Ambiente (ex: Cozinha)" />
+          <datalist id="espAmbientesLista"></datalist>
+          <div style="display:flex;gap:8px;">
+            <input id="espQuantidade" placeholder="Quantidade" style="flex:1;" />
+            <input id="espUnidade" placeholder="Unidade (m², un, cx)" style="flex:1;" />
+            <input id="espValorUnitario" placeholder="Valor unitário (R$)" style="flex:1;" />
+          </div>
+          <select id="espFornecedor"><option value="">Sem fornecedor vinculado</option></select>
+          <input id="espLink" placeholder="Link de compra (opcional)" />
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="espStatus" style="flex:1;">
+              <option value="especificado">Especificado</option>
+              <option value="cotado">Cotado</option>
+              <option value="aprovado">Aprovado</option>
+              <option value="comprado">Comprado</option>
+              <option value="entregue">Entregue</option>
+            </select>
+            <label class="mono" style="font-size:11px;text-transform:uppercase;color:var(--graphite);">Entrega prevista</label>
+            <input id="espPrevisao" type="date" style="flex:1;" />
+          </div>
+          <textarea id="espObservacao" placeholder="Observação (opcional)" rows="2" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-bottom:10px;"></textarea>
+          <div class="form-actions">
+            <button type="submit" class="btn">Salvar item</button>
+            <button type="button" class="btn-ghost" onclick="cancelarEspecificacao()">Cancelar</button>
+          </div>
+        </form>
+        <div id="listaEspecificacoes"></div>
       </div>
 
       <!-- Sub-aba: Visitas -->

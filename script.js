@@ -1265,6 +1265,7 @@ function trocarAbaProjeto(tab){
   if(tab==='tarefas') loadQuadroProjeto();
   if(tab==='anexos'){ loadAnexos(); loadContratosFora(); }
   if(tab==='orcamentos') loadOrcamentosProjeto();
+  if(tab==='especificacoes') loadEspecificacoes();
   if(tab==='produtividade') loadProdutividadeProjeto();
   if(tab==='atas') loadAtas();
   if(tab==='briefing') loadBriefing();
@@ -6610,6 +6611,190 @@ async function excluirOrcamentoProjeto(id){
   await excluirComConfirmacao('orcamentos', id, 'esse orçamento', () => loadOrcamentosProjeto());
 }
 
+
+/* ================= ESPECIFICAÇÕES E COMPRAS POR AMBIENTE =================
+   Lista item a item do projeto: ambiente, quantidade, valor, fornecedor
+   ou link de compra, e status até a entrega. Comissão RT não entra aqui:
+   continua lançada separada no Financeiro, pelo valor fechado com a empresa. */
+const STATUS_ESP_LABEL = {
+  especificado:'Especificado', cotado:'Cotado', aprovado:'Aprovado · comprar',
+  comprado:'Comprado', entregue:'Entregue',
+};
+const STATUS_ESP_COR = {
+  especificado:'#5C554C', cotado:'#8A6D3B', aprovado:'#926348',
+  comprado:'#43543F', entregue:'#5C6E5A',
+};
+let _especificacoesProjeto = [];
+
+function totalEspecificacao(item){
+  const qtd = Number(item.quantidade) > 0 ? Number(item.quantidade) : 1;
+  return qtd * Number(item.valor_unitario || 0);
+}
+function linkWhatsFornecedor(telefone){
+  const digitos = String(telefone || '').replace(/\D/g, '');
+  if(digitos.length < 10) return null;
+  return 'https://wa.me/' + (digitos.length <= 11 ? '55' + digitos : digitos);
+}
+
+async function loadEspecificacoes(){
+  const [{ data: itens, error }, { data: fornecedores }, { data: ambientes }] = await Promise.all([
+    sb.from('projeto_especificacoes')
+      .select('*, fornecedores(nome,telefone)')
+      .eq('projeto_id', projetoAtualId)
+      .order('ambiente', { ascending:true, nullsFirst:false })
+      .order('criado_em', { ascending:true }),
+    sb.from('fornecedores').select('id,nome,telefone').order('nome'),
+    sb.from('ambientes').select('id,nome').eq('projeto_id', projetoAtualId).order('ordem'),
+  ]);
+  if(error){
+    document.getElementById('listaEspecificacoes').innerHTML =
+      '<p class="muted">As especificações precisam do SQL especificacoes.sql rodado 1 vez no Supabase.</p>';
+    return;
+  }
+  _especificacoesProjeto = itens || [];
+  document.getElementById('espFornecedor').innerHTML = '<option value="">Sem fornecedor vinculado</option>' +
+    (fornecedores || []).map(f => `<option value="${f.id}">${esc(f.nome)}</option>`).join('');
+  const nomesAmbientes = [...new Set([
+    ...(ambientes || []).map(a => a.nome),
+    ..._especificacoesProjeto.map(i => i.ambiente).filter(Boolean),
+  ])];
+  document.getElementById('espAmbientesLista').innerHTML =
+    nomesAmbientes.map(n => `<option value="${esc(n)}"></option>`).join('');
+  const filtro = document.getElementById('espFiltroAmbiente');
+  const filtroAtual = filtro.value;
+  filtro.innerHTML = '<option value="">Todos os ambientes</option>' +
+    nomesAmbientes.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  filtro.value = nomesAmbientes.includes(filtroAtual) ? filtroAtual : '';
+  renderEspecificacoes();
+}
+
+function renderEspecificacoes(){
+  const itens = _especificacoesProjeto;
+  const soma = lista => lista.reduce((t,i) => t + totalEspecificacao(i), 0);
+  const aprovados = itens.filter(i => ['aprovado','comprado','entregue'].includes(i.status));
+  const comprados = itens.filter(i => ['comprado','entregue'].includes(i.status));
+  const entregues = itens.filter(i => i.status === 'entregue');
+  document.getElementById('espTotalEspecificado').textContent = fmtMoeda(soma(itens));
+  document.getElementById('espQtdEspecificado').textContent = `${itens.length} ${itens.length === 1 ? 'item' : 'itens'}`;
+  document.getElementById('espTotalAprovado').textContent = fmtMoeda(soma(aprovados));
+  document.getElementById('espQtdAprovado').textContent = `${aprovados.length} ${aprovados.length === 1 ? 'item' : 'itens'}`;
+  document.getElementById('espTotalComprado').textContent = fmtMoeda(soma(comprados));
+  document.getElementById('espQtdComprado').textContent =
+    `${comprados.length} ${comprados.length === 1 ? 'item' : 'itens'} · ${entregues.length} ${entregues.length === 1 ? 'entregue' : 'entregues'}`;
+
+  const filtroAmbiente = document.getElementById('espFiltroAmbiente').value;
+  const visiveis = filtroAmbiente ? itens.filter(i => (i.ambiente || '') === filtroAmbiente) : itens;
+  const cont = document.getElementById('listaEspecificacoes');
+  if(visiveis.length === 0){
+    cont.innerHTML = '<p class="muted">Nenhum item especificado ainda.</p>';
+    return;
+  }
+  const grupos = new Map();
+  visiveis.forEach(i => {
+    const amb = i.ambiente || 'Sem ambiente';
+    if(!grupos.has(amb)) grupos.set(amb, []);
+    grupos.get(amb).push(i);
+  });
+  cont.innerHTML = [...grupos.entries()].map(([ambiente, lista]) => `
+    <p class="label" style="margin:18px 0 8px;color:var(--terracotta-dark);">${esc(ambiente)}</p>
+    ${lista.map(i => {
+      const whats = linkWhatsFornecedor(i.fornecedores?.telefone);
+      const detalhe = [
+        i.quantidade ? `${String(i.quantidade).replace('.', ',')}${i.unidade ? ' ' + i.unidade : ''}` : '',
+        i.valor_unitario ? fmtMoeda(i.valor_unitario) + (i.unidade ? '/' + i.unidade : '') : '',
+        i.fornecedores?.nome || '',
+      ].filter(Boolean).join(' · ');
+      return `
+      <div class="task-card">
+        <div style="display:flex;justify-content:space-between;gap:10px;">
+          <div>
+            <p style="font-size:14px;font-weight:500;margin:0;">${esc(i.item)}</p>
+            ${detalhe ? `<p style="font-size:12px;color:var(--graphite);margin:2px 0 0;">${esc(detalhe)}</p>` : ''}
+            ${i.observacao ? `<p style="font-size:12px;color:var(--graphite);margin:2px 0 0;">${esc(i.observacao)}</p>` : ''}
+          </div>
+          <div style="text-align:right;">
+            <b>${fmtMoeda(totalEspecificacao(i))}</b>
+            <div style="margin-top:4px;">
+              <button class="remove-link" onclick="editarEspecificacao('${i.id}')">editar</button>
+              <button class="remove-link" onclick="excluirEspecificacao('${i.id}')">remover</button>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;">
+          <select onchange="atualizarStatusEspecificacao('${i.id}', this.value)" style="font-size:12px;border:1px solid ${STATUS_ESP_COR[i.status]};color:${STATUS_ESP_COR[i.status]};border-radius:8px;padding:5px 8px;">
+            ${Object.entries(STATUS_ESP_LABEL).map(([v,l]) => `<option value="${v}" ${v===i.status?'selected':''}>${l}</option>`).join('')}
+          </select>
+          <span style="font-size:12px;color:var(--graphite);display:flex;gap:12px;flex-wrap:wrap;">
+            ${i.previsao_entrega && i.status !== 'entregue' ? `<span>entrega prevista ${fmtDataBR(i.previsao_entrega)}</span>` : ''}
+            ${i.link_compra ? `<a href="${esc(i.link_compra)}" target="_blank" rel="noopener" style="color:var(--terracotta);">link de compra</a>` : ''}
+            ${whats ? `<a href="${whats}" target="_blank" rel="noopener" style="color:var(--terracotta);">WhatsApp ${formatarTelefoneBR(i.fornecedores.telefone)}</a>` : ''}
+          </span>
+        </div>
+      </div>`;
+    }).join('')}
+  `).join('');
+}
+
+function cancelarEspecificacao(){
+  document.getElementById('formEspecificacao').reset();
+  document.getElementById('espId').value = '';
+  toggleForm('formEspecificacao', false);
+}
+function editarEspecificacao(id){
+  const i = _especificacoesProjeto.find(x => x.id === id);
+  if(!i) return;
+  document.getElementById('espId').value = i.id;
+  document.getElementById('espItem').value = i.item || '';
+  document.getElementById('espAmbiente').value = i.ambiente || '';
+  document.getElementById('espQuantidade').value = i.quantidade ?? '';
+  document.getElementById('espUnidade').value = i.unidade || '';
+  document.getElementById('espValorUnitario').value = i.valor_unitario ?? '';
+  document.getElementById('espFornecedor').value = i.fornecedor_id || '';
+  document.getElementById('espLink').value = i.link_compra || '';
+  document.getElementById('espStatus').value = i.status || 'especificado';
+  document.getElementById('espPrevisao').value = i.previsao_entrega || '';
+  document.getElementById('espObservacao').value = i.observacao || '';
+  toggleForm('formEspecificacao', true);
+}
+async function salvarEspecificacao(e){
+  e.preventDefault();
+  const dados = {
+    projeto_id: projetoAtualId,
+    item: document.getElementById('espItem').value.trim(),
+    ambiente: document.getElementById('espAmbiente').value.trim() || null,
+    quantidade: document.getElementById('espQuantidade').value.trim()
+      ? parseValorBR(document.getElementById('espQuantidade').value) : null,
+    unidade: document.getElementById('espUnidade').value.trim() || null,
+    valor_unitario: document.getElementById('espValorUnitario').value.trim()
+      ? parseValorBR(document.getElementById('espValorUnitario').value) : null,
+    fornecedor_id: document.getElementById('espFornecedor').value || null,
+    link_compra: document.getElementById('espLink').value.trim() || null,
+    status: document.getElementById('espStatus').value,
+    previsao_entrega: document.getElementById('espPrevisao').value || null,
+    observacao: document.getElementById('espObservacao').value.trim() || null,
+  };
+  if(!dados.item) return;
+  const id = document.getElementById('espId').value;
+  const resultado = id
+    ? await sb.from('projeto_especificacoes').update(dados).eq('id', id)
+    : await sb.from('projeto_especificacoes').insert(dados);
+  if(resultado && resultado.error && erroColunaAusenteConteudo(resultado.error)){
+    alert('As especificações precisam do SQL especificacoes.sql rodado 1 vez no Supabase.');
+    return;
+  }
+  if(checarErro(resultado, 'salvar item especificado')) return;
+  cancelarEspecificacao();
+  loadEspecificacoes();
+}
+async function atualizarStatusEspecificacao(id, status){
+  const resultado = await sb.from('projeto_especificacoes').update({ status }).eq('id', id);
+  if(checarErro(resultado, 'atualizar status do item')) return;
+  loadEspecificacoes();
+}
+async function excluirEspecificacao(id){
+  await excluirComConfirmacao('projeto_especificacoes', id, 'esse item especificado', () => loadEspecificacoes());
+}
+
 /* ================= ATAS DE REUNIÃO ================= */
 async function loadAtas(){
   const { data: atas } = await sb.from('atas_reuniao').select('*').eq('projeto_id', projetoAtualId).order('data', { ascending: false });
@@ -7860,7 +8045,7 @@ const TABELAS_BACKUP = [
   'equipe','tarefas_tempo','aprovacoes_cliente','aprovacao_checklist_itens',
   'atas_reuniao','registros_visita','relatorios_obra','compromissos',
   'checklist_revisao','checklist_revisao_itens','conteudo_posts','anexos',
-  'propostas','proposta_pacotes','proposta_calculo','proposta_calculo_pdfs',
+  'propostas','proposta_pacotes','proposta_calculo','proposta_calculo_pdfs', 'projeto_especificacoes',
 ];
 
 function paraCSV(linhas){
