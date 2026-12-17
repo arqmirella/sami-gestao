@@ -212,6 +212,8 @@
 
   .mobile-topbar{display:none;}
   .mobile-overlay{display:none;}
+  .mobile-bottombar{display:none;}
+  .mobile-fechar-btn{display:none;}
 
   @media (max-width: 860px){
 
@@ -234,11 +236,36 @@
     main{padding:16px;padding-top:72px;max-width:100%;}
 
     aside{
-      position:fixed; top:0; left:0; height:100vh; width:78%; max-width:290px;
+      position:fixed; top:0; left:0; height:100vh; height:100dvh; width:82%; max-width:300px;
       transform:translateX(-100%); transition:transform .22s ease;
-      z-index:130; box-shadow:0 0 0 100vmax rgba(0,0,0,0); background:var(--paper);
-      padding-top:70px;
+      z-index:130; background:var(--paper);
+      padding:18px 16px calc(20px + env(safe-area-inset-bottom));
+      overflow-y:auto; -webkit-overflow-scrolling:touch;
+      justify-content:flex-start; gap:18px;
     }
+    .mobile-fechar-btn{
+      display:grid; place-items:center; align-self:flex-end;
+      width:40px; height:40px; border:1px solid var(--line); border-radius:10px;
+      background:#fff; font-size:19px; color:var(--ink); flex-shrink:0;
+    }
+    .navbtn{padding:14px;font-size:15px;}
+    .navbtn-sub{padding-top:11px;padding-bottom:11px;font-size:14.5px;}
+    body.menu-aberto{overflow:hidden;}
+
+    /* Barra inferior fixa do celular */
+    .mobile-bottombar{
+      display:grid; grid-template-columns:repeat(5,1fr);
+      position:fixed; left:0; right:0; bottom:0; z-index:120;
+      background:#fff; border-top:1px solid var(--line);
+      padding:6px 4px calc(8px + env(safe-area-inset-bottom));
+    }
+    .mobile-bottombar button{
+      border:0; background:none; font-size:11px; color:var(--graphite);
+      padding:6px 2px; min-height:48px; border-radius:10px;
+    }
+    .mobile-bottombar button i{display:block; font-style:normal; font-size:17px; margin-bottom:2px;}
+    .mobile-bottombar button.on{color:var(--terracotta); font-weight:700;}
+    main{padding-bottom:calc(92px + env(safe-area-inset-bottom));}
     aside.open{transform:translateX(0);}
     .mobile-overlay.open{
       display:block; position:fixed; inset:0; background:rgba(33,28,24,.45); z-index:125;
@@ -988,4 +1015,21 @@
   .modal-overlay[data-tipo="pl"]{align-items:flex-end;padding:0;}
   .modal-overlay[data-tipo="pl"] .modal-box{max-width:none;border-radius:20px 20px 0 0;padding:20px 18px 18px;max-height:92vh;}
   .pl-linha{grid-template-columns:1fr;gap:0;}
+}
+
+/* Nova despesa: computador e celular */
+.desp-rot{display:block;font-size:11px;color:var(--graphite);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.04em;}
+.desp-inp{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:14.5px;background:#fff;color:var(--ink);}
+.desp-valor{font-size:21px;font-weight:700;}
+.desp-grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.desp-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+.desp-chips{display:flex;gap:7px;flex-wrap:wrap;}
+.desp-chips button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 13px;font-size:13px;color:var(--ink);min-height:38px;}
+.desp-chips button.on{background:var(--terracotta);border-color:var(--terracotta);color:#fff;}
+.desp-resumo{background:#FBF7F1;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:16px;font-size:13.5px;line-height:1.55;}
+@media (max-width:700px){
+  .modal-overlay[data-tipo="despesa"]{align-items:flex-end;padding:0;}
+  .modal-overlay[data-tipo="despesa"] .modal-box{max-width:none;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:94vh;max-height:94dvh;}
+  .desp-grid2,.desp-grid3{grid-template-columns:1fr;}
+  .desp-inp{padding:13px;font-size:16px;}
 }

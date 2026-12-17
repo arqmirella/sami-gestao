@@ -40,6 +40,53 @@
   </div>
 </div>
 
+
+<!-- NOVA DESPESA: janela no computador, sobe de baixo no celular -->
+<div id="modalDespesa" class="modal-overlay hidden" data-tipo="despesa" onclick="if(event.target===this) fecharNovaDespesa()">
+  <div class="modal-box modal-box-largo">
+    <h3 style="margin:0 0 4px;">Nova despesa</h3>
+    <p class="muted" style="margin:0;">Lança direto no Financeiro. Se uma sócia pagou, o acerto fica registrado.</p>
+    <div class="desp-grid2">
+      <div><label class="desp-rot">Descrição</label><input id="ndDescricao" class="desp-inp" placeholder="Ex.: Mesa e cadeiras da sala" /></div>
+      <div><label class="desp-rot">Valor total</label><input id="ndValor" class="desp-inp desp-valor" inputmode="decimal" placeholder="R$ 0,00" oninput="resumoNovaDespesa()" /></div>
+    </div>
+    <div class="desp-grid2">
+      <div><label class="desp-rot">Quem pagou</label>
+        <div class="desp-chips" id="ndQuem">
+          <button type="button" data-v="escritorio" onclick="escolherChipDespesa('ndQuem',this)">Escritório</button>
+          <button type="button" data-v="mirella" onclick="escolherChipDespesa('ndQuem',this)">Mirella</button>
+          <button type="button" data-v="sabrina" onclick="escolherChipDespesa('ndQuem',this)">Sabrina</button>
+        </div></div>
+      <div><label class="desp-rot">Como pagou</label>
+        <div class="desp-chips" id="ndForma">
+          <button type="button" data-v="cartao" onclick="escolherChipDespesa('ndForma',this)">Cartão</button>
+          <button type="button" data-v="pix" onclick="escolherChipDespesa('ndForma',this)">Pix</button>
+          <button type="button" data-v="dinheiro" onclick="escolherChipDespesa('ndForma',this)">Dinheiro</button>
+          <button type="button" data-v="boleto" onclick="escolherChipDespesa('ndForma',this)">Boleto</button>
+        </div></div>
+    </div>
+    <div class="desp-grid3">
+      <div><label class="desp-rot">Parcelas</label><input id="ndParcelas" class="desp-inp" type="number" min="1" max="36" value="1" oninput="resumoNovaDespesa()" /></div>
+      <div><label class="desp-rot">1ª parcela vence</label><input id="ndVencimento" class="desp-inp" type="date" /></div>
+      <div><label class="desp-rot">Categoria</label><input id="ndCategoria" class="desp-inp" placeholder="Ex.: Sala comercial" /></div>
+    </div>
+    <div class="desp-grid2">
+      <div><label class="desp-rot">Projeto (opcional)</label><select id="ndProjeto" class="desp-inp"><option value="">Despesa geral do escritório</option></select></div>
+      <div><label class="desp-rot">Divisão entre as sócias</label>
+        <div class="desp-chips" id="ndDivisao">
+          <button type="button" data-v="50" onclick="escolherChipDespesa('ndDivisao',this)">50% / 50%</button>
+          <button type="button" data-v="100" onclick="escolherChipDespesa('ndDivisao',this)">Só a outra</button>
+          <button type="button" data-v="0" onclick="escolherChipDespesa('ndDivisao',this)">Só quem pagou</button>
+        </div></div>
+    </div>
+    <div class="desp-resumo" id="ndResumo"></div>
+    <div style="display:flex;gap:10px;margin-top:16px;">
+      <button class="btn" style="flex:1;" onclick="salvarNovaDespesa()">Salvar despesa</button>
+      <button class="btn-ghost" onclick="fecharNovaDespesa()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- APP -->
 <div id="appScreen">
   <div class="mobile-topbar">
@@ -50,6 +97,7 @@
   <div id="mobileOverlay" class="mobile-overlay" onclick="toggleMenuMobile()"></div>
 
   <aside id="sidebarAside">
+    <button class="mobile-fechar-btn" onclick="fecharMenuMobile()" aria-label="Fechar menu">×</button>
     <div>
       <img src="logo-sami.png" alt="SAMI Arquitetura e Interiores" class="sidebar-logo" />
       <div class="brand">SAMI · Gestão</div>
@@ -1507,9 +1555,10 @@
 
       <!-- Aba: Despesas -->
       <div id="fintab-despesas" class="fin-tabcontent hidden">
-        <div class="grid cards4" id="despesasResumo" style="margin-bottom:24px;"></div>
+        <div class="grid cards4" id="despesasResumo" style="margin-bottom:16px;"></div>
+        <div class="grid cards4" id="acertoSocias" style="margin-bottom:24px;"></div>
         <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
-          <button class="btn" onclick="toggleForm('formNovaDespesa')">+ Lançar despesa</button>
+          <button class="btn" onclick="abrirNovaDespesa()">+ Nova despesa</button>
           <button class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;font-size:12px;" onclick="abrirDespesasFixas()">↻ Despesas fixas do mês</button>
         </div>
         <form id="formNovaDespesa" class="form-box hidden" onsubmit="criarDespesa(event)">
@@ -1866,6 +1915,14 @@
     </section>
 
   </main>
+  <!-- Barra inferior do celular: o que ela mais usa, no alcance do polegar -->
+  <nav class="mobile-bottombar" aria-label="Navegação rápida">
+    <button type="button" data-bottom="inicio" onclick="navigate('inicio')"><i>⌂</i>Início</button>
+    <button type="button" data-bottom="projetos" onclick="navigate('projetos')"><i>▦</i>Projetos</button>
+    <button type="button" data-bottom="tarefas" onclick="navigate('projetos',{subaba:'tarefas'})"><i>✓</i>Tarefas</button>
+    <button type="button" data-bottom="financeiro" onclick="navigate('financeiro')"><i>R$</i>Financeiro</button>
+    <button type="button" onclick="toggleMenuMobile()"><i>☰</i>Menu</button>
+  </nav>
 </div>
 
 <script src="script.js"></script>

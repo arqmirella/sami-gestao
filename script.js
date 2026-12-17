@@ -314,6 +314,8 @@ function navigate(view, opts){
   if(view==='proposta-detalhe' && opts.propostaId) loadPropostaDetalhe(opts.propostaId);
 
   marcarSubmenuAtivo(viewMenu, subaba);
+  const bottomAtual = (view==='projetos' && subaba==='tarefas') ? 'tarefas' : viewMenu;
+  document.querySelectorAll('.mobile-bottombar button[data-bottom]').forEach(b => b.classList.toggle('on', b.dataset.bottom===bottomAtual));
   fecharMenuMobile();
   window.scrollTo(0, 0);
 }
@@ -329,12 +331,14 @@ function marcarSubmenuAtivo(view, subaba){
 }
 
 function toggleMenuMobile(){
-  document.getElementById('sidebarAside').classList.toggle('open');
-  document.getElementById('mobileOverlay').classList.toggle('open');
+  const aberto = document.getElementById('sidebarAside').classList.toggle('open');
+  document.getElementById('mobileOverlay').classList.toggle('open', aberto);
+  document.body.classList.toggle('menu-aberto', aberto);
 }
 function fecharMenuMobile(){
   document.getElementById('sidebarAside')?.classList.remove('open');
   document.getElementById('mobileOverlay')?.classList.remove('open');
+  document.body.classList.remove('menu-aberto');
 }
 
 function acaoRapida(view, formId){
@@ -5926,9 +5930,10 @@ async function loadDespesas(){
 
   const { data: despesas } = await sb
     .from('despesas')
-    .select('id,descricao,categoria,valor,vencimento,status,projeto_id,projetos(nome)')
+    .select('id,descricao,categoria,valor,vencimento,status,projeto_id,pago_por,forma_pagamento,parcela_atual,parcelas_total,valor_acerto,acerto_feito,projetos(nome)')
     .order('vencimento', { ascending: true });
-  window._despesas = filtrarPorPeriodo(despesas || [], 'vencimento');
+  window._despesasTodas = despesas || [];
+  window._despesas = filtrarPorPeriodo(window._despesasTodas, 'vencimento');
 
   let pago=0, pendente=0, atrasado=0;
   window._despesas.forEach(d => {
@@ -5945,12 +5950,13 @@ async function loadDespesas(){
     <div class="card"><p class="label">Pendente</p><p style="font-size:18px;font-weight:600;color:${CORES.pendente};">${fmtMoeda(pendente)}</p></div>
     <div class="card"><p class="label">Atrasado</p><p style="font-size:18px;font-weight:600;color:${CORES.atrasado};">${fmtMoeda(atrasado)}</p></div>`;
 
+  renderAcertoSocias(window._despesasTodas);
   document.getElementById('tabelaDespesas').innerHTML = window._despesas.length===0
     ? '<tr><td colspan="5" class="muted">Nenhuma despesa lançada ainda.</td></tr>'
     : window._despesas.map(d => {
       const s = statusEfetivoGenerico(d);
       return `<tr>
-        <td><p style="margin:0;">${esc(d.descricao)}</p><p style="margin:2px 0 0;font-size:12px;color:var(--graphite);">${esc(d.categoria||'')}${d.projetos?.nome ? ' · '+esc(d.projetos.nome) : ''}</p></td>
+        <td><p style="margin:0;">${esc(d.descricao)}</p><p style="margin:2px 0 0;font-size:12px;color:var(--graphite);">${esc(d.categoria||'')}${d.projetos?.nome ? ' · '+esc(d.projetos.nome) : ''}${d.parcelas_total>1 ? ' · parcela '+d.parcela_atual+'/'+d.parcelas_total : ''}${d.pago_por && d.pago_por!=='escritorio' ? ' · pago por '+(d.pago_por==='sabrina'?'Sabrina':'Mirella') : ''}</p></td>
         <td>${fmtDataBR(d.vencimento)}</td>
         <td>${fmtMoeda(d.valor)}</td>
         <td>${s==='pago'
@@ -5980,6 +5986,99 @@ async function criarDespesa(e){
   toggleForm('formNovaDespesa', false);
   loadDespesas();
 }
+
+/* ===== Nova despesa: sócia, cartão parcelado e acerto ===== */
+function escolherChipDespesa(grupo, btn){
+  document.querySelectorAll('#'+grupo+' button').forEach(b => b.classList.toggle('on', b===btn));
+  resumoNovaDespesa();
+}
+function chipDespesa(grupo, padrao){
+  return document.querySelector('#'+grupo+' button.on')?.dataset.v || padrao;
+}
+function marcarChipDespesa(grupo, valor){
+  document.querySelectorAll('#'+grupo+' button').forEach(b => b.classList.toggle('on', b.dataset.v===valor));
+}
+async function abrirNovaDespesa(){
+  await preencherSelectProjetos('ndProjeto');
+  document.getElementById('ndDescricao').value='';
+  document.getElementById('ndValor').value='';
+  document.getElementById('ndCategoria').value='';
+  document.getElementById('ndParcelas').value=1;
+  document.getElementById('ndVencimento').value=new Date().toISOString().slice(0,10);
+  marcarChipDespesa('ndQuem','escritorio');
+  marcarChipDespesa('ndForma','pix');
+  marcarChipDespesa('ndDivisao','50');
+  document.getElementById('modalDespesa').classList.remove('hidden');
+  resumoNovaDespesa();
+}
+function fecharNovaDespesa(){ document.getElementById('modalDespesa').classList.add('hidden'); }
+function resumoNovaDespesa(){
+  const total=parseValorBR(document.getElementById('ndValor').value||'0')||0;
+  const parcelas=Math.max(1, parseInt(document.getElementById('ndParcelas').value)||1);
+  const quem=chipDespesa('ndQuem','escritorio');
+  const divisao=parseInt(chipDespesa('ndDivisao','50'));
+  const porParcela=total/parcelas;
+  let texto = parcelas>1
+    ? parcelas+' despesas de <b>'+fmtMoeda(porParcela)+'</b> entram no previsto do Financeiro.'
+    : 'Uma despesa de <b>'+fmtMoeda(total)+'</b> entra no Financeiro.';
+  if(quem!=='escritorio' && divisao>0){
+    const outra = quem==='sabrina' ? 'Mirella' : 'Sabrina';
+    const pagadora = quem==='sabrina' ? 'Sabrina' : 'Mirella';
+    texto += '<br><b>'+fmtMoeda(porParcela*divisao/100)+'</b> por parcela a acertar: '+outra+' deve para '+pagadora+'.';
+  }
+  document.getElementById('ndResumo').innerHTML=texto;
+}
+async function salvarNovaDespesa(){
+  const descricao=document.getElementById('ndDescricao').value.trim();
+  const total=parseValorBR(document.getElementById('ndValor').value||'0')||0;
+  const vencimento=document.getElementById('ndVencimento').value;
+  if(!descricao || total<=0 || !vencimento){ alert('Preenche descrição, valor e vencimento.'); return; }
+  const parcelas=Math.min(36, Math.max(1, parseInt(document.getElementById('ndParcelas').value)||1));
+  const quem=chipDespesa('ndQuem','escritorio');
+  const forma=chipDespesa('ndForma','pix');
+  const divisao=parseInt(chipDespesa('ndDivisao','50'));
+  const grupo='desp-'+Date.now();
+  const base=new Date(vencimento+'T00:00:00');
+  const linhas=[];
+  let acumulado=0;
+  for(let i=0;i<parcelas;i++){
+    const valor = i===parcelas-1 ? Math.round((total-acumulado)*100)/100 : Math.round(total/parcelas*100)/100;
+    acumulado+=valor;
+    const venc=new Date(base); venc.setMonth(venc.getMonth()+i);
+    linhas.push({
+      descricao, categoria:document.getElementById('ndCategoria').value.trim()||null,
+      projeto_id:document.getElementById('ndProjeto').value||null,
+      valor, vencimento:venc.toISOString().slice(0,10),
+      pago_por:quem, forma_pagamento:forma, grupo_parcelas:grupo,
+      parcela_atual:i+1, parcelas_total:parcelas,
+      valor_acerto: quem==='escritorio' ? 0 : Math.round(valor*divisao)/100,
+      acerto_feito:false,
+    });
+  }
+  const resultado=await sb.from('despesas').insert(linhas);
+  if(checarErro(resultado,'lançar despesa')) return;
+  fecharNovaDespesa();
+  navigate('financeiro',{subaba:'despesas'});
+}
+function renderAcertoSocias(despesas){
+  const el=document.getElementById('acertoSocias'); if(!el) return;
+  const pendentes=(despesas||[]).filter(d=>d.pago_por && d.pago_por!=='escritorio' && Number(d.valor_acerto)>0 && !d.acerto_feito);
+  const card=(nome,chave)=>{
+    const lista=pendentes.filter(d=>d.pago_por===chave);
+    const total=lista.reduce((s,d)=>s+Number(d.valor_acerto),0);
+    return '<div class="card"><p class="label">A acertar com '+nome+'</p><p style="font-size:18px;font-weight:600;">'+fmtMoeda(total)+'</p>'
+      + (lista.length ? '<p class="muted" style="margin:4px 0 10px;">'+lista.length+' parcela(s) pendente(s)</p><button class="btn-ghost" style="border:1px solid var(--line);border-radius:9px;font-size:12px;padding:8px 12px;" onclick="marcarAcertoFeito(\''+chave+'\')">Marcar acerto como feito</button>' : '<p class="muted" style="margin:4px 0 0;">Nada pendente</p>')
+      + '</div>';
+  };
+  el.innerHTML=card('Sabrina','sabrina')+card('Mirella','mirella');
+}
+async function marcarAcertoFeito(quem){
+  if(!confirm('Marcar como feito todo o acerto pendente com '+(quem==='sabrina'?'Sabrina':'Mirella')+'?')) return;
+  const resultado=await sb.from('despesas').update({acerto_feito:true}).eq('pago_por',quem).eq('acerto_feito',false).gt('valor_acerto',0);
+  if(checarErro(resultado,'marcar acerto')) return;
+  loadDespesas();
+}
+
 async function marcarDespesaPaga(id){
   const resultado = await sb.from('despesas').update({ status:'pago' }).eq('id', id);
   if(checarErro(resultado, 'marcar despesa como paga')) return;
